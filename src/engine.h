@@ -81,6 +81,7 @@ struct Rec {
     uint8_t  device = 0;      // which mouse, as a number from Engine::device(); 0 = not known
     uint8_t  deviceHow = 0;   // DeviceHow: how that was found out
     uint8_t  judged = 0;      // this event went through the rules (it came from the guarded mouse)
+    bool adaptive = false;
     float    gap = -1;        // the gap the rule looked at, ms
 };
 
@@ -226,7 +227,7 @@ private:
         if (r.down) probe.press(r.t, r.blocked != 0,
             r.blocked && r.verdict == static_cast<uint8_t>(Verdict::BouncePress));
         else {
-            probe.release(r.t, r.device, r.blocked == 0);
+            probe.release(r.t, r.device, r.blocked == 0, r.adaptive && !r.stalled);
             if (probe.due() < dragDue_) dragDue_ = probe.due();
         }
     }
@@ -265,6 +266,7 @@ private:
         if (!enabled_ || GetSystemMetrics(SM_SWAPBUTTON)) {
             for (double& h : c.holdMs) h = 0;
             c.blipMs = 0;
+            c.unDragMs = 0;
         }
         filter_.configure(c);
     }
@@ -547,16 +549,22 @@ private:
         while (running) {
             const double next = filter_.nextDeadline();
             const double due = next < dragDue_ ? next : dragDue_;
+            DWORD fallbackMs = INFINITE;
+            bool armed = false;
             if (due != std::numeric_limits<double>::infinity()) {
                 double wait = due - nowMs() + testTimerLateMs.load(std::memory_order_relaxed);
                 if (wait < 0.05) wait = 0.05;
                 LARGE_INTEGER li;
                 li.QuadPart = -static_cast<LONGLONG>(wait * 10000.0);
-                SetWaitableTimer(timer, &li, 0, nullptr, nullptr, FALSE);
-            } else {
+                armed = timer && SetWaitableTimer(timer, &li, 0, nullptr, nullptr, FALSE);
+                // Never wait indefinitely for the next physical event if
+                // the OS could not arm a delayed release.
+                if (!armed) fallbackMs = static_cast<DWORD>(wait > 1000 ? 1000 : wait) + 1;
+            } else if (timer) {
                 CancelWaitableTimer(timer);
             }
-            MsgWaitForMultipleObjectsEx(1, &timer, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+            MsgWaitForMultipleObjectsEx(armed ? 1u : 0u, armed ? &timer : nullptr, fallbackMs,
+                                        QS_ALLINPUT, MWMO_INPUTAVAILABLE);
             // Raw input first, so the queue never fills up with it. Then every
             // other message; WM_INPUT itself is left out of both ranges, its
             // data having been read just now or being read by the next round.
@@ -573,7 +581,7 @@ private:
         UnhookWindowsHookEx(hook_.load());
         hook_.store(nullptr);
         stopRawInput();
-        CloseHandle(timer);
+        if (timer) CloseHandle(timer);
         return 0;
     }
 
@@ -697,10 +705,18 @@ private:
         // Settle whatever ran out of time before this event. A release whose
         // hold has expired is sent right here, before this event is let through.
         e->runTicks();
+        const uint8_t exact = !injected && r.deviceHow == kDevExact ? r.device : 0;
+        if (r.kind == kButton && down && e->filter_.otherDragDevice(button, exact))
+            e->releaseBefore(button);
+        const bool drag = r.kind == kButton && button == Left && !down &&
+            e->filter_.config().unDragMs > 0 && exact && exact <= kMaxDevices &&
+            e->probes_[exact - 1].movingDrag(r.t);
         Stamp sys;
         sys.known = true;
         sys.ms = m.time;
-        const Outcome o = r.kind == kWheel ? e->filter_.wheel(delta, r.t, sys) : e->filter_.button(button, down, r.t, sys);
+        const Outcome o = r.kind == kWheel ? e->filter_.wheel(delta, r.t, sys) :
+            e->filter_.button(button, down, r.t, sys, exact, drag);
+        r.adaptive = o.adaptive;
         r.blocked = o.block ? 1 : 0;
         r.verdict = static_cast<uint8_t>(o.verdict);
         r.settled = static_cast<uint8_t>(o.settled);

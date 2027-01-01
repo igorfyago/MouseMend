@@ -28,7 +28,8 @@ Optional. Click the MouseMend icon by the clock to open it (it may be behind the
 - **Two mice?** Pick the worn one at the top, so the other one is left alone.
 - **Overview** shows your click intervals and recent events. Try the three-second hold test. It measures the hold the browser received. It cannot tell when your finger physically lifted.
 - **Tests** distinguish likely switch bounce from long drops. A long drop means a filtered re-press lasted at least 60 ms. It may have interrupted a drag or hidden a click. A single interrupted drag can cause several drops.
-- **Drags letting go halfway?** In Rules, try setting the left release delay to 20 ms. A re-press inside that window continues the same hold. Every real left release will also wait 20 ms. Set it back to 0 to remove that delay.
+- **Drags letting go halfway?** Try **Rules → UnDrag → 20 ms**. It only waits on left holds of at least 120 ms with recent directional movement from an identified mouse. A re-press by the same device inside the window keeps the drag going. Otherwise the real release goes through after the wait. The pointer can travel farther during that time. The default is off (0). Short taps and stationary holds keep their normal timing.
+- **Fixed release delay** applies to every release of the chosen button. It can cover stationary holds too. The longer applicable window wins. Keep it at 0 to use only UnDrag.
 - **Events** lets you filter the recent history by input and result. Pause the view to inspect a burst without pausing the guard.
 
 ### Drag diagnostics

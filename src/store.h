@@ -103,6 +103,7 @@ struct Counters {
     uint64_t longDrops[kButtons] = {};
     uint64_t steadyReleases = 0, predictedJoins = 0, continuedNoPress = 0;
     uint64_t likelyDrags = 0, diagonalDrags = 0, suppressedDrags = 0;
+    uint64_t dragWaits = 0, dragJoins = 0;
     uint64_t bridged = 0;
     uint64_t ticks = 0;
     uint64_t reversalsDropped = 0;
@@ -182,11 +183,11 @@ public:
                 "before_ms=%.1f after_ms=%.1f straight=%.3f alignment=%.3f pace_ratio=%.3f "
                 "observed_ms=%.2f next_down_ms=%.3f blocked=%d other_press=%d "
                 "steady=%d continued=%d would_join_20ms=%d continued_no_press=%d "
-                "likely_drag=%d diagonal=%d down_suppressed=%d\n",
+                "likely_drag=%d diagonal=%d down_suppressed=%d undrag_wait=%d\n",
                 r.releaseMs, static_cast<unsigned>(r.device), static_cast<long long>(time(nullptr)),
                 r.holdMs, r.releasePassed, r.beforeMs, r.afterMs, r.straightness, r.alignment, r.paceRatio,
                 r.observedMs, r.gapMs, r.nextBlocked, r.anotherPress, candidate, r.continued, r.wouldBridge(), continued,
-                r.likelyDrag, r.diagonal, r.pressSuppressed);
+                r.likelyDrag, r.diagonal, r.pressSuppressed, r.adaptiveWait);
     }
 
     // Store thread, a few times a second: end a test whose tail has run out,
@@ -214,12 +215,12 @@ public:
         char buf[400];
         snprintf(buf, sizeof(buf),
                  "enabled=%d mouse=%04X:%04X click=%d bounce=%.0f/%.0f/%.0f/%.0f/%.0f hold=%.0f/%.0f/%.0f/%.0f/%.0f "
-                 "blip=%.0f wheel=%d reverse=%.0f confirm=%.0f turn=%.0f first=%.0f flip=%d resend=%d",
+                 "blip=%.0f wheel=%d reverse=%.0f confirm=%.0f turn=%.0f first=%.0f flip=%d resend=%d undrag=%.0f",
                  c.enabled ? 1 : 0, c.vid, c.pid, c.rules.clickGuard ? 1 : 0, c.rules.bounceMs[0], c.rules.bounceMs[1],
                  c.rules.bounceMs[2], c.rules.bounceMs[3], c.rules.bounceMs[4], c.rules.holdMs[0], c.rules.holdMs[1],
                  c.rules.holdMs[2], c.rules.holdMs[3], c.rules.holdMs[4], c.rules.blipMs, c.rules.wheelGuard ? 1 : 0,
                  c.rules.reverseMs, c.rules.confirmMs, c.rules.turnMs, c.rules.firstMs, c.rules.wheelFlip ? 1 : 0,
-                 c.rules.wheelResend ? 1 : 0);
+                 c.rules.wheelResend ? 1 : 0, c.rules.unDragMs);
         configLine_ = buf;
         keepDays_ = c.keepDays;
         // the wheel test's line is the wheel's re-press window (its default when switched off)
@@ -344,6 +345,7 @@ public:
         num(j, "bounceMiddle", cfg.rules.bounceMs[Middle]);
         num(j, "bounceSide", cfg.rules.bounceMs[X1]);
         num(j, "holdLeft", cfg.rules.holdMs[Left]);
+        num(j, "unDragMs", cfg.rules.unDragMs);
         num(j, "holdRight", cfg.rules.holdMs[Right]);
         num(j, "holdMiddle", cfg.rules.holdMs[Middle]);
         num(j, "holdSide", cfg.rules.holdMs[X1]);
@@ -366,6 +368,8 @@ public:
         num(j, "likelyDrags", static_cast<double>(counters_.likelyDrags));
         num(j, "diagonalDrags", static_cast<double>(counters_.diagonalDrags));
         num(j, "suppressedDrags", static_cast<double>(counters_.suppressedDrags));
+        num(j, "dragWaits", static_cast<double>(counters_.dragWaits));
+        num(j, "dragJoins", static_cast<double>(counters_.dragJoins));
         num(j, "predictedJoins", static_cast<double>(counters_.predictedJoins));
         num(j, "continuedNoPress", static_cast<double>(counters_.continuedNoPress));
         num(j, "bridged", static_cast<double>(counters_.bridged));
@@ -499,6 +503,10 @@ private:
                 if (!r.down && r.blocked && r.verdict == static_cast<uint8_t>(Verdict::BounceRelease)
                         && r.gap >= kLongDropMs) ++counters_.longDrops[b];
                 if (r.blocked && r.verdict == static_cast<uint8_t>(Verdict::BridgedPress)) ++counters_.bridged;
+                if (r.adaptive && r.blocked) {
+                    if (r.down) ++counters_.dragJoins;
+                    else ++counters_.dragWaits;
+                }
             }
             // The clicks test goes by what the mouse itself sent, and by when.
             // What the guard did with an event (dropped it, held it, sent it

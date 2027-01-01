@@ -169,6 +169,7 @@ struct Config {
     // own quick second presses (75 to 150 ms) were to be dropped as well.
     double bounceMs[kButtons] = {20, 20, 150, 20, 20};
     double holdMs[kButtons] = {0, 0, 0, 0, 0};          // 0 switches C2 off for that button
+    double unDragMs = 0;        // opt-in, left button with recent motion only
     double blipMs = 5;          // B: a press shorter than this is a bounce, its release is held this long; 0 is off
     bool   wheelGuard = true;
     double reverseMs = 70;      // W1: a turn this soon after the last tick cannot be a hand
@@ -238,6 +239,7 @@ struct Outcome {
     Verdict verdict = Verdict::Passed;
     double  gapMs = -1;                   // the gap the rule looked at, -1 if none
     bool    vetoed = false;               // the fine clock said block, the coarse clock said no
+    bool    adaptive = false;             // UnDrag began or joined a pending release
     Settled settled = Settled::None;      // an earlier held event was decided
     bool    hasEmit = false;              // send `emit` as well as letting this one through
     Emit    emit;
@@ -252,7 +254,13 @@ public:
     void configure(const Config& c) { cfg_ = c; }
     const Config& config() const { return cfg_; }
 
-    Outcome button(int b, bool down, double t, Stamp sys = Stamp{}) {
+    bool otherDragDevice(int b, uint8_t exactDevice) const {
+        return b == Left && btn_[Left].pendingUp && btn_[Left].dragDevice &&
+               btn_[Left].dragDevice != exactDevice;
+    }
+
+    Outcome button(int b, bool down, double t, Stamp sys = Stamp{},
+                   uint8_t exactDevice = 0, bool movingDrag = false) {
         Outcome o;
         if (b < 0 || b >= kButtons) return o;
         Btn& s = btn_[b];
@@ -261,6 +269,7 @@ public:
             if (s.hasUp) o.gapMs = t - s.lastUp;
             if (s.pendingUp) {
                 // C2: the app still believes the button is down. Keep it that way.
+                o.adaptive = s.dragDevice != 0;
                 s.pendingUp = false;
                 o.block = true;
                 o.verdict = Verdict::BridgedPress;
@@ -268,7 +277,8 @@ public:
             } else if (s.appDown) {
                 // A second press without a release in between. Not ours to judge.
                 s.swallow = false;
-            } else if (cfg_.clickGuard && s.hasUp && (t - s.lastUp) < cfg_.bounceMs[b]) {
+            } else if (cfg_.clickGuard && s.hasUp && (t - s.lastUp) < cfg_.bounceMs[b]
+                       && !(s.lastDevice && exactDevice && s.lastDevice != exactDevice)) {
                 if (coarseGapAtLeast(s.lastUpSys, sys, cfg_.bounceMs[b] + kCoarseStepMs)) {
                     o.vetoed = true;
                     s.appDown = true;
@@ -283,6 +293,7 @@ public:
                 s.swallow = false;
             }
             s.lastDown = t;
+            s.lastDevice = exactDevice;
             s.hasDown = true;
             return o;
         }
@@ -302,13 +313,22 @@ public:
             o.verdict = Verdict::ExtraRelease;
         } else if (!s.appDown) {
             // Release of a press the app never saw from us (tool started mid press).
-        } else if (const double hold = holdFor(b, s, t); hold > 0) {
+        } else {
+            double hold = holdFor(b, s, t);
+            if (movingDrag && b == Left && exactDevice && exactDevice == s.lastDevice &&
+                t - s.lastDown >= 120 && cfg_.unDragMs > hold && cfg_.unDragMs <= 48) {
+                hold = cfg_.unDragMs;
+                o.adaptive = true;
+            }
+            if (hold <= 0) {
+                s.appDown = false;
+                return o;
+            }
+            s.dragDevice = o.adaptive ? exactDevice : 0;
             s.pendingUp = true;
             s.upDeadline = t + hold;
             o.block = true;
             o.verdict = Verdict::HeldRelease;
-        } else {
-            s.appDown = false;
         }
         return o;
     }
@@ -658,6 +678,7 @@ private:
         bool   appDown = false;     // what applications believe
         bool   swallow = false;     // the current physical press is hidden from them
         bool   pendingUp = false;   // a release is being held back
+        uint8_t lastDevice = 0, dragDevice = 0;
         double upDeadline = 0;
         bool   hasUp = false, hasDown = false;
         double lastUp = 0, lastDown = 0;

@@ -290,6 +290,73 @@ static Stamp at(uint32_t ms) {
 }
 
 static void directChecks() {
+    // UnDrag changes a release only after a sustained, recently moving
+    // left press. The replay has no cursor trace, so motion is controlled.
+    {
+        auto release = [](Filter& f, DragProbe& p, int b, uint8_t device, double duration,
+                          bool moving, bool pause, bool shake) {
+            f.button(b, true, 0, {}, device);
+            p.press(0, false);
+            if (moving) {
+                for (int i = 0; i < 10; ++i) {
+                    const double step = shake && i % 2 ? -3 : 3;
+                    p.motion(duration - (pause ? 65 : 38) + 4*i, step, step);
+                }
+            }
+            return f.button(b, false, duration, {}, device, p.movingDrag(duration));
+        };
+        Config cfg;
+        cfg.unDragMs = 20;
+        for (const int which : {0, 1, 2, 3, 4, 5, 6, 7}) {
+            Filter f; DragProbe p;
+            if (which != 0) f.configure(cfg);
+            const auto o = release(f,p,which == 1 ? Right : Left,which == 2 ? 0 : 1,
+                which == 3 ? 100 : 350,which != 4,which == 5,which == 6);
+            const bool wanted = which == 7;
+            check(o.block == wanted && o.adaptive == wanted, "only an active opted-in left drag waits");
+        }
+        // Six representative gaps from circle tests. The conservative
+        // setting must never join a re-press at or above its deadline.
+        for (const int window : {20, 40}) {
+            int joined = 0;
+            for (double gap : {27.01,18.13,24.19,16.89,35.92,12.17,20.0,40.0}) {
+                Filter f; DragProbe p;
+                auto c = cfg;
+                c.unDragMs = window;
+                f.configure(c);
+                const auto o = release(f,p,Left,1,400,true,false,false);
+                check(o.block && o.adaptive && f.nextDeadline() == 400 + window, "moving release deferred");
+                Settled st{}; Emit em{}; bool has = false;
+                const bool fired = f.tick(400 + gap, &st, &em, &has);
+                const auto down = f.button(Left,true,400+gap,{},1);
+                if (gap < window) {
+                    check(!fired && down.adaptive && down.block && st == Settled::None &&
+                          down.settled == Settled::ReleaseBridged, "same device keeps the drag");
+                    ++joined;
+                } else {
+                    check(fired && has && em.kind==Emit::ButtonUp && em.button==Left &&
+                          !down.block && !down.adaptive, "expired hold is over");
+                }
+                check(!f.button(Left,false,800,{},1).block && !f.busy(), "stationary final release is immediate");
+            }
+            check(joined == (window==20 ? 3 : 7), "only intervals under the window join");
+        }
+        Filter f; DragProbe p;
+        f.configure(cfg);
+        release(f,p,Left,1,400,true,false,false);
+        check(f.otherDragDevice(Left,2) && f.otherDragDevice(Left,0) && !f.otherDragDevice(Left,1),
+              "another mouse or an unknown device ends a pending drag");
+        check(f.takeRelease(Left) && !f.button(Left,true,410,{},2).block,
+              "do not swallow the other mouse's press");
+        check(!f.button(Left,false,650,{},2).block, "other mouse releases normally");
+        Filter g; DragProbe idle;
+        g.configure(cfg);
+        release(g,idle,Left,1,400,true,false,false);
+        Settled st{}; Emit em{}; bool has=false;
+        check(!g.tick(419.9,&st,&em,&has) && g.tick(420,&st,&em,&has) && has &&
+              em.kind==Emit::ButtonUp && !g.busy() && !g.tick(900,&st,&em,&has),
+              "a genuine moving release ends once without another click");
+    }
     {
         auto trace = [](double duration, double dx, double dy, bool reverse, bool suppressed) {
             DragProbe probe;

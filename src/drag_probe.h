@@ -1,5 +1,5 @@
-// Observation only. Accumulate relative motion in memory around physical left
-// releases. There is deliberately no dependency on the filter or input sender.
+// Accumulate relative motion around physical left releases. Only pre-release
+// evidence can qualify an optional delay. No input is sent by this component.
 #pragma once
 #include <cmath>
 #include <cstdint>
@@ -23,6 +23,7 @@ struct DragReport {
     bool likelyDrag = false;           // whole press, even if motion stopped before release
     bool diagonal = false;
     bool pressSuppressed = false;      // C1 dropped the down, not a C2 bridge
+    bool adaptiveWait = false;
     bool wouldBridge() const {
         return waitCandidate && releasePassed && !anotherPress && gapMs >= 0 && gapMs < 20;
     }
@@ -61,6 +62,16 @@ class DragProbe {
     }
 
 public:
+    // Circular sweeps can finish near their starting point. Use a short
+    // window to detect ongoing travel, not the direction of the whole path.
+    bool movingDrag(double now) const {
+        if (down_ < 0 || suppressed_ || now - down_ < 120) return false;
+        const Motion recent = prior(now);
+        return recent.span() >= 12 && recent.length() >= 8 &&
+               recent.length() >= .65 * recent.travel && recent.last <= now + 1 &&
+               now - recent.last <= 8;
+    }
+
     double due() const {
         return pending_ ? report_.releaseMs + window : std::numeric_limits<double>::infinity();
     }
@@ -95,12 +106,13 @@ public:
         hold_ = Motion{};
         for (Bin& b : bins_) b = Bin{};
     }
-    void release(double now, uint8_t device, bool passed) {
+    void release(double now, uint8_t device, bool passed, bool adaptiveWait = false) {
         if (down_ < 0 || now < down_ || pending_) return;
         before_ = prior(now);
         after_ = Motion{};
         report_ = DragReport{};
         report_.device = device;
+        report_.adaptiveWait = adaptiveWait;
         report_.releaseMs = now;
         report_.holdMs = now - down_;
         // A box selection can end with a pause. Use the whole press here,

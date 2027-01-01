@@ -328,18 +328,24 @@
         <label class="field"><span>Right, ms</span><input type="number" min="0" max="80" step="1" data-key="bounceRight"></label>
         <label class="field"><span>Middle (wheel), ms</span><input type="number" min="0" max="300" step="1" data-key="bounceMiddle"></label>
         <label class="field"><span>Side buttons, ms</span><input type="number" min="0" max="80" step="1" data-key="bounceSide"></label>
-        <h2 style="margin-top:18px">Release delay</h2>
+        <h2 class="section-gap">UnDrag</h2>
+        <p class="info">For left drags of at least 120 ms that are still moving. If the same mouse presses again before the window ends, the drag continues. A real release while moving waits for that window.</p>
+        <label class="field"><span>Moving drag window, ms</span><input type="number" min="0" max="48" step="1" data-key="unDragMs"></label>
+        <p class="info">0 turns it off. Start with 20 ms. Stop moving before releasing to avoid the extra wait.</p>
+        <div class="stat"><span>UnDrag waits</span><b id="c-waits">0</b></div>
+        <div class="stat"><span>UnDrag joins</span><b id="c-joined">0</b></div>
+        <h2 class="section-gap">Fixed release delay</h2>
         <div class="info">A delay can bridge a brief release during a drag. It also delays real releases. Set to 0 to turn it off.</div>
         <label class="field"><span>Left, ms</span><input type="number" min="0" max="50" step="1" data-key="holdLeft"></label>
         <label class="field"><span>Right, ms</span><input type="number" min="0" max="50" step="1" data-key="holdRight"></label>
         <label class="field"><span>Short press window, ms</span><input type="number" min="0" max="30" step="1" data-key="blipMs"></label>
         <h2 class="section-gap">Drag diagnostics</h2>
-        <p class="info">Observation only. These estimates never hold the button down. A continued motion can also be intentional.</p>
+        <p class="info">Estimates for releases that passed immediately. Continued movement can be intentional. The whole-press counts also include drags that ended with a pause.</p>
         <div class="stat"><span>Likely drags</span><b id="c-drags">—</b></div>
         <div class="stat"><span>Diagonal drags</span><b id="c-diagonal">—</b></div>
         <div class="stat"><span>Likely drags with a suppressed press</span><b id="c-suppressed">—</b></div>
         <div class="stat"><span>Releases during steady motion</span><b id="c-steady">—</b></div>
-        <div class="stat"><span>Likely joins with a 20 ms delay</span><b id="c-joins">—</b></div>
+        <div class="stat"><span>Possible missed joins under 20 ms</span><b id="c-joins">—</b></div>
         <div class="stat"><span>Motion continued without a re-press</span><b id="c-no-press">—</b></div>
         <div class="stat"><span>Missing drag reports</span><b id="c-drag-lost">—</b></div>
         <div class="muted hidden" id="hotkey" style="margin-top:14px">Press Ctrl+Alt+Shift+F11 to switch the guard off.</div>
@@ -598,6 +604,8 @@
     text('c-joins',fmt(c.predictedJoins));
     text('c-no-press',fmt(c.continuedNoPress));
     text('c-drag-lost',fmt((state.hook||{}).dragReportsLost));
+    text('c-waits',fmt(c.dragWaits));
+    text('c-joined',fmt(c.dragJoins));
     $('c-bridged').textContent = c.bridged;
     $('c-ticks').textContent = c.ticks;
     $('c-turned').textContent = c.ticksTurned;
@@ -634,7 +642,9 @@
     text('metric-bridge',fmt(c.bridged));
     text('detail-press',fmt(c.presses[0])+' left  ·  '+fmt(c.presses[1])+' right');
     text('detail-filter', (total? (100*filtered/total).toFixed(1) : '0')+'% of all presses');
-    text('detail-bridge',state.config.holdLeft?'Left delay '+state.config.holdLeft+' ms':'Left delay off');
+    text('detail-bridge',!state.enabled?'Guard off':state.config.unDragMs?
+      'UnDrag '+state.config.unDragMs+' ms · '+fmt(c.dragJoins)+' joined':
+      state.config.holdLeft?'Left delay '+state.config.holdLeft+' ms':'UnDrag off');
     $('metric-loss').classList.toggle('emphasis',long>0);
     text('guardText',state.enabled?'Guard on':'Guard off');
     var sec=Math.floor(state.now/1000);

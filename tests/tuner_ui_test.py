@@ -11,7 +11,7 @@ SAMPLE = dict(binMs=2, bins=[0, 3, 5, 0, 1] + [0] * 95, over=9)
 def check():
     flags = dict(clickGuard=True, wheelGuard=True, wheelResend=True, wheelFlip=True)
     config = dict(flags, bounceLeft=20, bounceRight=20, bounceMiddle=150, bounceSide=20,
-                  holdLeft=0, holdRight=0, blipMs=5, reverseMs=70, confirmMs=200,
+                  holdLeft=0, holdRight=0, unDragMs=0, blipMs=5, reverseMs=70, confirmMs=200,
                   turnMs=1000, firstMs=40, keepDays=14)
     counters = dict(presses=[101, 80, 5, 1, 0], bounces=[7, 0, 0, 0, 0],
                     bridged=2, ticks=24, longDrops=[2, 0, 0, 0, 0], ticksTurned=2,
@@ -96,6 +96,10 @@ def check():
             card.locator(".stop").click()
             card.locator(".start").wait_for()
         page.click('[data-tab="guard"]')
+        page.fill('[data-key="unDragMs"]', "20")
+        page.press('[data-key="unDragMs"]', "Tab")
+        page.wait_for_timeout(550)
+        assert config["unDragMs"] == 20 and config["holdLeft"] == 0
         page.fill('[data-key="holdLeft"]', "20")
         page.press('[data-key="holdLeft"]', "Tab")
         page.wait_for_timeout(550)

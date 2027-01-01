@@ -164,6 +164,7 @@ void applyFlat(const std::map<std::string, std::string>& m, AppConfig* c) {
     number("bounceSide", 0, 80, &side);
     c->rules.bounceMs[X1] = c->rules.bounceMs[X2] = side;
     number("holdLeft", 0, 50, &c->rules.holdMs[Left]);
+    number("unDragMs", 0, 48, &c->rules.unDragMs);
     number("holdRight", 0, 50, &c->rules.holdMs[Right]);
     number("holdMiddle", 0, 50, &c->rules.holdMs[Middle]);
     side = c->rules.holdMs[X1];
@@ -201,12 +202,12 @@ std::string configJson(const AppConfig& c) {
     snprintf(buf, sizeof(buf),
              "{\n  \"enabled\": %s,\n  \"mouse\": \"%s\",\n  \"clickGuard\": %s,\n  \"bounceLeft\": %.0f,\n  \"bounceRight\": %.0f,\n"
              "  \"bounceMiddle\": %.0f,\n  \"bounceSide\": %.0f,\n  \"holdLeft\": %.0f,\n  \"holdRight\": %.0f,\n"
-             "  \"holdMiddle\": %.0f,\n  \"holdSide\": %.0f,\n  \"blipMs\": %.0f,\n"
+             "  \"holdMiddle\": %.0f,\n  \"holdSide\": %.0f,\n  \"blipMs\": %.0f,\n  \"unDragMs\": %.0f,\n"
              "  \"wheelGuard\": %s,\n  \"wheelResend\": %s,\n  \"wheelFlip\": %s,\n  \"reverseMs\": %.0f,\n  \"confirmMs\": %.0f,\n"
              "  \"turnMs\": %.0f,\n  \"firstMs\": %.0f,\n  \"keepDays\": %d,\n  \"settingsVersion\": %d\n}\n",
              c.enabled ? "true" : "false", mouse, c.rules.clickGuard ? "true" : "false", c.rules.bounceMs[Left],
              c.rules.bounceMs[Right], c.rules.bounceMs[Middle], c.rules.bounceMs[X1], c.rules.holdMs[Left],
-             c.rules.holdMs[Right], c.rules.holdMs[Middle], c.rules.holdMs[X1], c.rules.blipMs,
+             c.rules.holdMs[Right], c.rules.holdMs[Middle], c.rules.holdMs[X1], c.rules.blipMs, c.rules.unDragMs,
              c.rules.wheelGuard ? "true" : "false", c.rules.wheelResend ? "true" : "false", c.rules.wheelFlip ? "true" : "false",
              c.rules.reverseMs, c.rules.confirmMs, c.rules.turnMs, c.rules.firstMs, c.keepDays, kSettingsVersion);
     return buf;
