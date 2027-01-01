@@ -329,7 +329,7 @@
         <label class="field"><span>Middle (wheel), ms</span><input type="number" min="0" max="300" step="1" data-key="bounceMiddle"></label>
         <label class="field"><span>Side buttons, ms</span><input type="number" min="0" max="80" step="1" data-key="bounceSide"></label>
         <h2 class="section-gap">UnDrag</h2>
-        <p class="info">For left drags of at least 120 ms that are still moving. If the same mouse presses again before the window ends, the drag continues. A real release while moving waits for that window.</p>
+        <p class="info">Protects moving left drags after 120 ms and brief, straight starts after a pause. A quick re-press on the same mouse keeps the drag going. A real release can wait for the selected window, capped at 20 ms for early starts.</p>
         <label class="field"><span>Moving drag window, ms</span><input type="number" min="0" max="48" step="1" data-key="unDragMs"></label>
         <p class="info">0 turns it off. Start with 20 ms. Stop moving before releasing to avoid the extra wait.</p>
         <div class="stat"><span>UnDrag waits</span><b id="c-waits">0</b></div>

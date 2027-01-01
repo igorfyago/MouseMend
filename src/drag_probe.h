@@ -62,6 +62,22 @@ class DragProbe {
     }
 
 public:
+    // A bad switch can open just as a box selection starts. Use only
+    // motion from this press. The retrospective "continued" flag needs
+    // future samples and is never part of the decision.
+    bool earlyDrag(double now) const {
+        const double age = now - down_;
+        if (down_ < 0 || suppressed_ || age < 5 || age > 65) return false;
+        const Motion recent = prior(now);
+        const double span = recent.span(), length = recent.length();
+        if (recent.last > now + 1 || now - recent.last > (age >= 30 ? 10 : 8) ||
+            length < .90 * recent.travel) return false;
+        if (age <= 24) return span >= (age <= 12 ? 3 : 8) && length >= 2;
+        // For ordinary fast clicks require sustained movement up to the
+        // release, with a nearly straight path over most of the window.
+        return age >= 30 && span >= (age * .75 < 35 ? age * .75 : 35) && length >= 8;
+    }
+
     // Circular sweeps can finish near their starting point. Use a short
     // window to detect ongoing travel, not the direction of the whole path.
     bool movingDrag(double now) const {

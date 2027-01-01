@@ -266,17 +266,19 @@ public:
     // stamp can disprove a short pause, never authorize one.
     bool lateDragPress(int b, Stamp sys) const {
         return pendingDrag(b) && coarseGapAtLeast(btn_[Left].lastUpSys, sys,
-                                                   cfg_.unDragMs + kCoarseStepMs);
+                                                   btn_[Left].dragWaitMs + kCoarseStepMs);
     }
 
     Outcome button(int b, bool down, double t, Stamp sys = Stamp{},
-                   uint8_t exactDevice = 0, bool movingDrag = false) {
+                   uint8_t exactDevice = 0, bool movingDrag = false, bool earlyDrag = false) {
         Outcome o;
         if (b < 0 || b >= kButtons) return o;
         Btn& s = btn_[b];
 
         if (down) {
             if (s.hasUp) o.gapMs = t - s.lastUp;
+            s.isolatedPress = b == Left && exactDevice && !s.appDown && !s.pendingUp &&
+                              !s.swallow && (!s.hasUp || o.gapMs >= 300);
             if (s.pendingUp) {
                 // C2: the app still believes the button is down. Keep it that way.
                 o.adaptive = s.dragDevice != 0;
@@ -332,11 +334,25 @@ public:
             // Release of a press the app never saw from us (tool started mid press).
         } else {
             double hold = holdFor(b, s, t);
-            if (movingDrag && b == Left && exactDevice && exactDevice == s.lastDevice &&
-                (s.resumedDrag || t - s.lastDown >= 120) &&
+            if (b == Left && exactDevice && exactDevice == s.lastDevice &&
                 cfg_.unDragMs > hold && cfg_.unDragMs <= 48) {
-                hold = cfg_.unDragMs;
-                o.adaptive = true;
+                const double age = t - s.lastDown;
+                const bool normal = movingDrag && (s.resumedDrag || age >= 120);
+                // Only protect a fresh moving press where C1 would otherwise
+                // discard the return. Do not extend an existing fixed hold.
+                const bool early = earlyDrag && s.isolatedPress && !s.resumedDrag &&
+                    age >= 5 && age <= 65 && cfg_.clickGuard && cfg_.bounceMs[Left] > 0 &&
+                    cfg_.holdMs[Left] == 0;
+                double wait = cfg_.unDragMs;
+                if (!normal && early) {
+                    if (wait > 20) wait = 20;
+                    if (wait > cfg_.bounceMs[Left]) wait = cfg_.bounceMs[Left];
+                }
+                if ((normal || early) && wait > hold) {
+                    hold = wait;
+                    s.dragWaitMs = wait;
+                    o.adaptive = true;
+                }
             }
             if (hold <= 0) {
                 s.appDown = false;
@@ -701,6 +717,8 @@ private:
         bool   pendingUp = false;   // a release is being held back
         uint8_t lastDevice = 0, dragDevice = 0;
         bool resumedDrag = false;
+        bool isolatedPress = false;
+        double dragWaitMs = 0;
         double upDeadline = 0;
         bool   hasUp = false, hasDown = false;
         double lastUp = 0, lastDown = 0;

@@ -290,6 +290,55 @@ static Stamp at(uint32_t ms) {
 }
 
 static void directChecks() {
+    // Recorded short holds and recontacts, replayed with controlled
+    // straight motion over the measured span. No real input is generated.
+    {
+        struct Start { double idle, age, span, gap; };
+        const Start samples[] = {
+            {395.815,11.44,10.1,15.195}, {3340.985,41.33,40.2,10.686},
+            {3233.002,18.15,10.9,16.793}, {1303.127,61.1,38.2,8.748},
+            {631.008,9.09,3.1,16.79}
+        };
+        Config cfg; cfg.unDragMs = 20;
+        for (const auto& a : samples) {
+            Filter f; f.configure(cfg); DragProbe p;
+            f.button(Left,true,0,{},1); f.button(Left,false,60,{},1);
+            const double t = 60 + a.idle, up = t + a.age;
+            check(!f.button(Left,true,t,{},1).block, "initial press is immediate");
+            p.press(t,false);
+            for (int i=0; i<10; ++i) p.motion(up-.1-a.span+a.span*i/9,2,2);
+            const auto o = f.button(Left,false,up,{},1,p.movingDrag(up),p.earlyDrag(up));
+            check(o.block && o.adaptive, "short moving start held");
+            const auto d = f.button(Left,true,up+a.gap,{},1);
+            check(d.block && d.adaptive && d.verdict == Verdict::BridgedPress,
+                  "short return keeps original down");
+            check(!f.button(Left,false,up+a.gap+90,{},1).block && !f.busy(),
+                  "final release after moving start");
+        }
+        for (int mode=0; mode<10; ++mode) {
+            Config c = cfg;
+            if (mode == 0) c.unDragMs = 0;
+            if (mode == 1) c.clickGuard = false;
+            if (mode == 9) c.unDragMs = 40;
+            Filter f; f.configure(c); DragProbe p;
+            int b = mode == 2 ? Right : Left;
+            f.button(b,true,0,{},1); f.button(b,false,60,{},1);
+            const double t = mode == 3 ? 358 : 500;
+            f.button(b,true,t,{},1); p.press(t,false);
+            for (int i=0; i<10 && mode != 4; ++i)
+                p.motion(t+2+i*4,mode==5 && i%2 ? -2 : 2,0);
+            const double u = t + (mode == 6 ? 55 : 40);
+            auto o = f.button(b,false,u,{},mode==7 ? 0 : mode==8 ? 2 : 1,
+                              p.movingDrag(u),p.earlyDrag(u));
+            if (mode != 9) check(!o.block && !f.busy(),"no early hold for control press");
+            else {
+                Settled st{}; Emit em{}; bool has=false;
+                check(o.adaptive && f.tick(u+20,&st,&em,&has) && has &&
+                      em.kind==Emit::ButtonUp && em.button==Left && !f.busy(),
+                      "unmatched early release ends at 20 even on 40 ms profile");
+            }
+        }
+    }
     // UnDrag changes a release only after a sustained, recently moving
     // left press. The replay has no cursor trace, so motion is controlled.
     {

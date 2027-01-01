@@ -717,11 +717,12 @@ private:
         } else {
             e->runTicks();
         }
-        const bool drag = r.kind == kButton && button == Left && !down &&
-            e->filter_.config().unDragMs > 0 && exact && exact <= kMaxDevices &&
-            e->probes_[exact - 1].movingDrag(r.t);
+        const bool probeLeft = r.kind == kButton && button == Left && !down &&
+            e->filter_.config().unDragMs > 0 && exact && exact <= kMaxDevices;
+        const bool drag = probeLeft && e->probes_[exact - 1].movingDrag(r.t);
+        const bool early = probeLeft && e->probes_[exact - 1].earlyDrag(r.t);
         const Outcome o = r.kind == kWheel ? e->filter_.wheel(delta, r.t, sys) :
-            e->filter_.button(button, down, r.t, sys, exact, drag);
+            e->filter_.button(button, down, r.t, sys, exact, drag, early);
         r.adaptive = o.adaptive;
         r.blocked = o.block ? 1 : 0;
         r.verdict = static_cast<uint8_t>(o.verdict);
