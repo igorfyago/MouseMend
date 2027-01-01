@@ -26,8 +26,16 @@ Used fly-by-wire, this program's name up to 1.0.2? Run MouseMend: it closes fly-
 Optional. Click the MouseMend icon by the clock to open it (it may be behind the ^ arrow), or run MouseMend.exe again. It opens in your browser but runs on your own PC, usually at http://127.0.0.1:8479.
 
 - **Two mice?** Pick the worn one at the top, so the other one is left alone.
-- **Tests** count the mistakes MouseMend fixed, and any that still got through.
-- **Drags letting go halfway?** On the Rules tab, under Release delay, set Left to 20. Left releases then wait 20 ms, so a switch that opens for a moment mid-drag no longer ends the drag.
+- **Overview** shows your click intervals and recent events. Try the three-second hold test. It measures the hold the browser received. It cannot tell when your finger physically lifted.
+- **Tests** distinguish likely switch bounce from long drops. A long drop means a filtered re-press lasted at least 60 ms. It may have interrupted a drag or hidden a click. A single interrupted drag can cause several drops.
+- **Drags letting go halfway?** In Rules, try setting the left release delay to 20 ms. A re-press inside that window continues the same hold. Every real left release will also wait 20 ms. Set it back to 0 to remove that delay.
+- **Events** lets you filter the recent history by input and result. Pause the view to inspect a burst without pausing the guard.
+
+### Drag diagnostics
+
+The Rules tab counts left releases during steady motion. MouseMend observes relative mouse travel in short windows before and after the release. The detector never sends or delays input. A browser hold test measures what reached the page, while these diagnostics describe the input observed by the guard.
+
+The daily CSV keeps the original event rows. Each `# drag-v1` comment is keyed by device and release time in milliseconds. Use `steady` for pre-release evidence, `continued` for similar direction and pace afterwards, and `next_down_ms` for the next press of that same button within 48 ms. A negative gap means no such press was observed in the available window. A steady release with a re-press inside 20 ms is a possible join. A release followed by continued movement without a re-press is inconclusive. The counts estimate what a delay could cover. They cannot establish intent or whether a game accepted the drag.
 - **Want every scroll notch kept?** On the Rules tab, turn on Send corrected ticks: a wrong-way tick is then turned round instead of dropped, and the first notch of a turn is kept too. Leave it off if you play games that read the mouse directly, as they would get some ticks twice.
 
 ## Good to know
@@ -49,7 +57,7 @@ Right click the MouseMend icon by the clock, untick **Start with Windows**, clic
 MouseMend sits between the mouse and your apps.
 
 - **Wheel:** it remembers which way you scroll. A single tick the other way is a misread and is dropped. Two in a row the other way means you turned the wheel, and it scrolls that way from the second one.
-- **Clicks:** a press less than 20 ms after a release of the same button is the switch bouncing, not a finger, and is dropped. Double clicks by hand are slower than that, so they still work. The wheel button gets 150 ms: a second wheel press within 150 ms of letting go is dropped, whether the switch or a quick finger made it. If you double click the wheel on purpose, lower Middle (wheel) under Clicks.
+- **Clicks.** By default, MouseMend treats a second left or right press less than 20 ms after release as a bounce. This can also filter an intentional rapid press. The wheel button gets 150 ms. If you double click the wheel on purpose, lower Middle (wheel) under Clicks.
 
 ## Build from source
 
@@ -60,5 +68,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
 This runs the tests, then builds `build\MouseMend.exe`. The rules are in `src/filter.h`, their tests in `tests/`. `python tools/make_icon.py` redraws the icons.
+
+For the optional browser checks, run `node tests/page_test.js web/index.html` and `python tests/tuner_ui_test.py` with Playwright and its Chromium browser installed. The latter uses a fake local server and synthetic input in a headless browser. It never changes your guard settings.
 
 Not affiliated with any mouse maker. MIT license, see [LICENSE](LICENSE).

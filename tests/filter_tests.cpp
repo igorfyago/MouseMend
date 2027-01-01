@@ -10,11 +10,14 @@
 #include <limits>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "filter.h"       // both found through /I, so the mutation check can swap either
 #include "whichmouse.h"
 #include "pairs.h"
+#include "ring.h"
+#include "drag_probe.h"
 
 using namespace fbw;
 
@@ -287,6 +290,100 @@ static Stamp at(uint32_t ms) {
 }
 
 static void directChecks() {
+    // Shadow measurements never introduce a button or a delay.
+    {
+        const auto trial = [](double base, double gap, double dx, bool reverse, bool other, bool passed) {
+            DragProbe probe;
+            probe.press(base, false);
+            for (int i = 1; i < 80; i += 4) probe.motion(base + i, 3, 0);
+            probe.release(base + 80, 1, passed);
+            if (other) probe.otherPress();
+            for (int i = 1; i < 48; ++i) {
+                if (gap == i) probe.press(base + 80 + i, gap < 20);
+                if (i % 4 == 1) probe.motion(base + 80 + i, reverse ? -dx : dx, 0);
+            }
+            DragReport r;
+            check(probe.finish(base + 128, &r), "pending drag diagnostic closes");
+            check(!probe.finish(base + 130, &r), "drag diagnostic closes only once");
+            return r;
+        };
+        const auto brief = trial(0, 10, 3, false, false, true);
+        check(brief.waitCandidate && brief.wouldBridge() && brief.continued && brief.nextBlocked,
+              "steady motion followed by a suppressed re-press");
+        const auto lost = trial(4294967280.0, -1, 3, false, false, true);
+        check(lost.waitCandidate && lost.continued && lost.gapMs < 0 && !lost.wouldBridge(),
+              "continued movement alone cannot authorize a join");
+        check(!trial(0, 20, 3, false, false, true).wouldBridge(), "exact threshold is not bridged");
+        check(!trial(0, 9, 3, false, true, true).wouldBridge(), "other input disqualifies a join");
+        check(!trial(0, 9, 3, false, false, false).wouldBridge(), "a hidden release cannot start a second join");
+        check(!trial(0, 12, 3, true, false, true).continued, "opposite direction");
+        check(!trial(0, 8, 24, false, false, true).continued, "different pace");
+        check(!trial(0, 8, 0, false, false, true).continued, "no motion after release");
+        DragProbe still;
+        DragReport report;
+        still.press(0,false);
+        still.release(40,1,true);
+        still.press(49,true);
+        check(still.finish(88,&report) && !report.waitCandidate && !report.wouldBridge(),
+              "stationary click chatter has no movement evidence");
+        still.release(130,1,false);
+        check(still.finish(178,&report) && report.gapMs < 0 && !report.continued, "fresh hold has no prior evidence");
+    }
+    // Apply the same boundary as a device change: drain any release first,
+    // then forget every observation that belongs to the old device.
+    {
+        Filter f;
+        Config c;
+        c.bounceMs[Left] = 37;
+        f.configure(c);
+        f.wheel(120, 0);
+        f.button(Left, true, 0);
+        f.button(Left, false, 100);
+        Emit emit;
+        while (f.flush(&emit)) {}
+        f.resetSource();
+        check(f.remembered() == 0, "direction belongs to the old mouse");
+        check(!f.button(Left, true, 110).block, "first down on the new mouse has no previous up");
+        check(!f.button(Left, false, 600).block, "new mouse drag releases normally");
+        check(f.button(Left, true, 632).block, "scope reset retains custom thresholds");
+    }
+    // Confirm the re-press rule across both coarse clock boundaries and after
+    // long idle gaps. A real 70 ms gap must stay distinct from a short gap.
+    for (const uint64_t base : {0ull, 2147483600ull, 4294967248ull, 7776000000ull}) {
+        Filter f;
+        const auto press = [&](bool down, uint64_t offset) {
+            return f.button(Left, down, static_cast<double>(base + offset),
+                            Stamp{true, static_cast<uint32_t>(base + offset)});
+        };
+        check(!press(true, 0).block && !press(false, 40).block, "first click at a large uptime");
+        check(press(true, 50).block && press(false, 67).block, "10 ms bounce across rollover");
+        check(!press(true, 137).block && !press(false, 280).block, "separate click after rollover");
+    }
+    {
+        struct Setting { unsigned revision, inverse; };
+        Latest<Setting> cfg;
+        Setting v{};
+        check(!cfg.take(&v), "no settings initially pending");
+        for (unsigned i = 1; i <= 500; ++i) cfg.publish({i, ~i});
+        check(cfg.take(&v) && v.revision == 500 && !cfg.take(&v), "settings burst delivers newest once");
+        std::atomic<bool> done{false};
+        std::thread writer([&] {
+            for (unsigned i = 501; i <= 100000; ++i) cfg.publish({i, ~i});
+            done.store(true);
+        });
+        bool consistent = true;
+        unsigned previous = 500;
+        auto read = [&] {
+            if (cfg.take(&v)) {
+                if (v.inverse != ~v.revision || v.revision <= previous) consistent = false;
+                previous = v.revision;
+            }
+        };
+        while (!done.load()) read();
+        writer.join();
+        read();
+        check(consistent && previous == 100000 && !cfg.take(&v), "concurrent snapshots stay whole and end current");
+    }
     // flush sends a held release so no button stays down for applications
     {
         Filter f;

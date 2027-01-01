@@ -42,6 +42,7 @@
 #include "filter.h"
 #include "ring.h"
 #include "whichmouse.h"
+#include "drag_probe.h"
 
 namespace fbw {
 
@@ -104,6 +105,8 @@ public:
 
     std::atomic<uint64_t> hookCalls{0};       // every callback, moves included
     std::atomic<uint64_t> lostRecords{0};     // ring was full
+    std::atomic<uint64_t> wheelQueueFull{0}; // corrected wheel tick could not be queued
+    std::atomic<uint64_t> dragReportsLost{0};
     std::atomic<uint32_t> rehooks{0};
     std::atomic<uint32_t> sendFailures{0};
     std::atomic<uint32_t> slowCalls{0};       // button or wheel callbacks over kSlowMs of own time
@@ -156,7 +159,7 @@ public:
             p.enabled = enabled;
             p.vid = vid;
             p.pid = pid;
-            configs_.push(p);       // full only if the hook thread is gone
+            configs_.publish(p);
         }
         PostThreadMessageW(hookThreadId_, kMsgWake, 0, 0);
     }
@@ -165,6 +168,7 @@ public:
     void rehook() { PostThreadMessageW(hookThreadId_, kMsgRehook, 0, 0); }
 
     bool   popRecord(Rec* r) { return records_.pop(r); }
+    bool   popDrag(DragReport* r) { return drags_.pop(r); }
     HANDLE recordEvent() const { return recordEvent_; }
 
     // Mice seen so far, numbered from 1. Safe from any thread: an entry never
@@ -191,8 +195,49 @@ private:
     static DWORD WINAPI hookEntry(void* p) { return static_cast<Engine*>(p)->hookLoop(); }
     static DWORD WINAPI emitEntry(void* p) { return static_cast<Engine*>(p)->emitLoop(); }
 
+    void finishDrag(DragProbe& probe, double now) {
+        DragReport report;
+        if (probe.finish(now, &report)) {
+            if (!drags_.push(report)) dragReportsLost.fetch_add(1, std::memory_order_relaxed);
+            SetEvent(recordEvent_);
+        }
+    }
+
+    void pollDrags(double now) {
+        if (now < dragDue_) return;
+        dragDue_ = std::numeric_limits<double>::infinity();
+        for (auto& probe : probes_) {
+            if (probe.due() <= now) finishDrag(probe, now);
+            if (probe.due() < dragDue_) dragDue_ = probe.due();
+        }
+    }
+
+    void trackLeft(const Rec& r) {
+        const bool exact = r.source == kHardware && r.device && r.device <= kMaxDevices &&
+                           r.deviceHow == kDevExact && r.judged && !r.stalled;
+        if (r.down && dragDue_ != std::numeric_limits<double>::infinity()) {
+            // A different device's press must not complete our pending drag.
+            for (int i = 0; i < kMaxDevices; ++i)
+                if (!exact || i + 1 != r.device) probes_[i].otherPress();
+        }
+        if (!exact) return;
+        auto& probe = probes_[r.device - 1];
+        if (r.t >= probe.due() || !r.down) finishDrag(probe, r.t);
+        if (r.down) probe.press(r.t, r.blocked != 0);
+        else {
+            probe.release(r.t, r.device, r.blocked == 0);
+            if (probe.due() < dragDue_) dragDue_ = probe.due();
+        }
+    }
+
+    void clearDrags() {
+        for (auto& probe : probes_) probe = DragProbe{};
+        dragDue_ = std::numeric_limits<double>::infinity();
+    }
+
     void push(const Rec& r) {
         if (!records_.push(r)) lostRecords.fetch_add(1, std::memory_order_relaxed);
+        if (r.kind == kButton && r.button == Left && r.source != kOurs) trackLeft(r);
         SetEvent(recordEvent_);
     }
 
@@ -203,7 +248,7 @@ private:
         if (e.kind == Emit::ButtonUp) {
             send(e);
         } else {
-            emits_.push(e);
+            if (!emits_.push(e)) wheelQueueFull.fetch_add(1, std::memory_order_relaxed);
             SetEvent(emitEvent_);
         }
     }
@@ -241,7 +286,8 @@ private:
     // Nothing held, nothing hidden: from here every event passes until the
     // rules are applied to fresh input again.
     void letGo() {
-        flushHeldThen([this] { filter_.forgetHidden(); });
+        clearDrags();
+        flushHeldThen([this] { filter_.resetSource(); });
     }
 
     // A press that is not judged (another mouse, another program). If its
@@ -272,19 +318,19 @@ private:
     }
 
     void applyPending() {
-        Pending p, last;
-        bool any = false;
-        while (configs_.pop(&p)) { last = p; any = true; }
-        if (!any) return;
+        Pending last;
+        if (!configs_.take(&last)) return;
         flushHeldThen([this, &last] {
-            // Another mouse is guarded from now on: what the filter knows is about the old one.
-            if (last.vid != scopeVid_ || last.pid != scopePid_) filter_.forgetHidden();
+            if (last.vid != scopeVid_ || last.pid != scopePid_) {
+                filter_.resetSource();
+                clearDrags();
+            }
+            else if (!last.enabled) filter_.forgetHidden();
             rules_ = last.rules;
             enabled_ = last.enabled;
             scopeVid_ = last.vid;
             scopePid_ = last.pid;
             applyEffective();
-            if (!enabled_) filter_.forgetHidden();
         });
     }
 
@@ -421,7 +467,11 @@ private:
             const RAWINPUT* ri = reinterpret_cast<const RAWINPUT*>(rawBuf_);
             for (UINT i = 0; i < n; ++i) {
                 if (ri->header.dwType == RIM_TYPEMOUSE) {
-                    matcher_.seen(deviceNumber(ri->header.hDevice), ri->data.mouse.usButtonFlags, now);
+                    const auto device = deviceNumber(ri->header.hDevice);
+                    const auto& mouse = ri->data.mouse;
+                    matcher_.seen(device, mouse.usButtonFlags, now);
+                    if (device && !(mouse.usFlags & MOUSE_MOVE_ABSOLUTE))
+                        probes_[device - 1].motion(now, mouse.lLastX, mouse.lLastY);
                 }
                 // next record: each one is padded to a multiple of 8 bytes
                 ri = reinterpret_cast<const RAWINPUT*>((reinterpret_cast<ULONG_PTR>(ri) + ri->header.dwSize + 7) & ~static_cast<ULONG_PTR>(7));
@@ -494,7 +544,8 @@ private:
 
         bool running = true;
         while (running) {
-            const double due = filter_.nextDeadline();
+            const double next = filter_.nextDeadline();
+            const double due = next < dragDue_ ? next : dragDue_;
             if (due != std::numeric_limits<double>::infinity()) {
                 double wait = due - nowMs() + testTimerLateMs.load(std::memory_order_relaxed);
                 if (wait < 0.05) wait = 0.05;
@@ -514,6 +565,7 @@ private:
             while (PeekMessageW(&msg, nullptr, WM_INPUT + 1, 0xFFFFFFFF, PM_REMOVE)) handleThreadMessage(msg, &running);
             applyPending();
             runTicks();
+            if (dragDue_ != std::numeric_limits<double>::infinity()) pollDrags(nowMs());
         }
 
         flushHeld();
@@ -692,7 +744,7 @@ private:
     // Settings on their way to the hook thread. Any thread may add one (under
     // the mutex); only the hook thread takes them out, and it never locks.
     std::mutex configMu_;
-    Ring<Pending, 16> configs_;
+    Latest<Pending> configs_;
     std::atomic<bool> offNow_{true};
 
     // Mice. Written by the hook thread only; an entry is complete before the
@@ -707,6 +759,9 @@ private:
     uint16_t scopeVid_ = 0, scopePid_ = 0;
     HWND   rawWindow_ = nullptr;
     MouseMatcher matcher_;
+    DragProbe probes_[kMaxDevices];
+    double dragDue_ = std::numeric_limits<double>::infinity();
+    Ring<DragReport, 256> drags_;
     alignas(8) BYTE rawBuf_[16 * 1024];
 
     Ring<Rec, 4096> records_;

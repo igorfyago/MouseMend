@@ -6,6 +6,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <memory>
 #include <string>
 
 #include "store.h"
@@ -51,6 +52,53 @@ static std::wstring scratchDir() {
 
 int main() {
     const std::wstring dir = scratchDir();
+
+    {
+        Store s;
+        s.open(dir);
+        auto engine = std::make_unique<Engine>(); // counters only, never started
+        DragReport gap{};
+        gap.device = 1;
+        gap.releaseMs = 400;
+        gap.waitCandidate = gap.releasePassed = gap.continued = true;
+        gap.observedMs = 48;
+        gap.gapMs = 10;
+        s.noteDrag(gap);
+        gap.gapMs = -1;
+        s.noteDrag(gap);
+        gap.observedMs = 12;  // cut short, no verdict on a missing re-press
+        s.noteDrag(gap);
+        auto snapshot = [&]() {return s.stateJson(0, AppConfig{}, *engine, 500, AppInfo{});};
+        const auto report = snapshot();
+        check(s.seq() == 0, "observations never become button events");
+        check(report.find("\"steadyReleases\":3") != std::string::npos, "three steady releases");
+        check(report.find("\"predictedJoins\":1") != std::string::npos, "one simulated join");
+        check(report.find("\"continuedNoPress\":1") != std::string::npos, "only count full windows");
+        s.resetStats();
+        check(snapshot().find("\"predictedJoins\":0") != std::string::npos, "clear also resets shadow counts");
+    }
+
+    // Full observed drag interruption. Classification is deliberately
+    // separate from the rule: never count long hidden presses as repairs.
+    {
+        Store s;
+        s.open(dir);
+        s.startTest(kTestClicks, 100, true, 0);
+        const double times[] = {0, 846.131, 856.001, 2521.064, 2536.049, 2623.101,
+                                2630.966, 3006.147, 3026.038, 3088.017, 3100.064, 3314.056};
+        for (int i = 0; i < 12; ++i)
+            s.add(button(1000 + times[i], Left, i % 2 == 0, i >= 2));
+        TestRun r = s.currentRun();
+        check(r.good == 1 && r.caught == 0 && r.longDrops == 5,
+              "five long suppressed re-presses are not five fixes");
+        s.add(button(5000, Left, true));
+        s.add(button(5100, Left, false));
+        s.add(button(5110, Left, true, true));
+        s.add(button(5116, Left, false, true));
+        r = s.currentRun();
+        check(r.caught == 1 && r.longDrops == 5, "brief switch bounce is still counted separately");
+        s.stopTest(6000);
+    }
 
     // one press at a time; a second press soon after letting go is the switch
     {

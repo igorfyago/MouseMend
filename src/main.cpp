@@ -562,6 +562,8 @@ void shutdownAll() {
     noteNewDevices();
     Rec r;
     while (g.engine.popRecord(&r)) g.store.add(r);
+    DragReport report;
+    while (g.engine.popDrag(&report)) g.store.noteDrag(report);
     g.store.close();      // finishes a test that is still running
     logLine("stopped");
 }
@@ -679,6 +681,8 @@ DWORD WINAPI storeLoop(void*) {
         noteNewDevices();
         Rec r;
         while (g.engine.popRecord(&r)) g.store.add(r);
+        DragReport report;
+        while (g.engine.popDrag(&report)) g.store.noteDrag(report);
         g.store.poll(g.engine.nowMs());
     }
     return 0;

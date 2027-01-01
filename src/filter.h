@@ -619,11 +619,19 @@ public:
         }
     }
 
-    // Stop hiding the press that is physically down right now, so its release
-    // passes. For when the guard goes off or its view of the mouse may be
-    // stale: from here on nothing is dropped on the strength of old state.
+    // Disabling the guard releases hidden presses. A quick off/on toggle
+    // on the same device must still remember a real release (C1-27).
     void forgetHidden() {
-        for (int b = 0; b < kButtons; ++b) btn_[b].swallow = false;
+        for (auto& b : btn_) b.swallow = false;
+    }
+
+    // At a scope change, rehook, or input discontinuity, the old mouse's
+    // up/down times and wheel direction cannot classify the next event.
+    // The engine flushes pending releases and wheel ticks before calling.
+    void resetSource() {
+        const Config current = cfg_;
+        *this = Filter{};
+        cfg_ = current;
     }
 
     // True while a button press is hidden from applications, or a release or a

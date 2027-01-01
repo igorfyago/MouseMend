@@ -5,137 +5,316 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MouseMend</title>
 <style>
-  /* House style: tokens and chrome copied from minibank's index.html. */
-  :root { --bg:#0d1117; --panel:#161b22; --line:#21262d; --text:#e6edf3; --dim:#8b949e;
-          --green:#3fb950; --red:#f85149; --amber:#d29922; --accent:#58a6ff; --violet:#bc8cff; }
-  * { box-sizing:border-box; margin:0; scrollbar-width:thin; scrollbar-color:#2a3140 transparent; }
-  *::-webkit-scrollbar { width:8px; height:8px; }
-  *::-webkit-scrollbar-thumb { background:#2a3140; border-radius:999px; }
-  *::-webkit-scrollbar-thumb:hover { background:#3a4356; }
-  *::-webkit-scrollbar-track, *::-webkit-scrollbar-corner { background:transparent; }
-  body { background:var(--bg); color:var(--text); font:14px/1.5 system-ui,'Segoe UI',sans-serif; }
-  header { display:flex; align-items:center; gap:20px; padding:14px 22px; border-bottom:1px solid var(--line); min-height:59px; }
-  h1 { font-size:17px; font-weight:650; }
-  h1 span { color:var(--accent); }
-  nav { display:flex; gap:6px; margin-left:auto; }
-  .tab-btn { background:none; border:1px solid var(--line); color:var(--dim); padding:6px 16px;
-             border-radius:999px; font:600 13px system-ui; cursor:pointer; }
-  .tab-btn.on { background:var(--accent); border-color:var(--accent); color:#fff; }
-  main { max-width:1100px; margin:0 auto; padding:22px; }
-  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:18px; }
-  .card h2 { font-size:12px; color:var(--dim); text-transform:uppercase; letter-spacing:.05em; margin-bottom:10px; }
-  .muted { color:var(--dim); font-size:12px; }
-  button.primary { background:var(--accent); border:none; color:#fff; padding:9px 18px; border-radius:8px;
-                   font:600 13px system-ui; cursor:pointer; }
-  button.ghost { background:none; border:1px solid var(--line); color:var(--text); padding:8px 14px;
-                 border-radius:8px; font:600 13px system-ui; cursor:pointer; }
-  input, select { background:var(--bg); border:1px solid var(--line); color:var(--text); padding:9px 10px;
-                  border-radius:8px; font:14px system-ui; }
-  table { width:100%; border-collapse:collapse; font-size:12.5px; }
-  th { text-align:left; color:var(--dim); font-weight:600; padding:5px 8px; border-bottom:1px solid var(--line); }
-  td { padding:5px 8px; border-bottom:1px solid var(--line); font-variant-numeric:tabular-nums; }
-  .chip { font-size:10.5px; border:1px solid var(--line); border-radius:999px; padding:1.5px 8px; color:var(--dim); flex:none; }
-  .stat { display:flex; justify-content:space-between; border-top:1px solid var(--line); padding:5px 0; }
-
-  /* What this page adds. */
-  header { height:59px; }
-  canvas { width:100%; height:170px; display:block; }
-  .hidden { display:none; }
-  .grid3 { display:grid; grid-template-columns:repeat(3, 1fr); gap:14px; }
-  .grid4 { display:grid; grid-template-columns:repeat(4, 1fr); gap:14px; }
-  .grid2 { display:grid; grid-template-columns:repeat(2, 1fr); gap:14px; }
-  .stack > * + * { margin-top:14px; }
-  .big { font-size:34px; font-weight:650; font-variant-numeric:tabular-nums; line-height:1.2; margin:6px 0 2px; }
-  .big small { font-size:15px; font-weight:500; color:var(--dim); }
-  .stat b { font-weight:600; font-variant-numeric:tabular-nums; }
-  .bad { color:var(--red); }
-  .good { color:var(--green); }
-  .row { display:flex; align-items:center; gap:10px; }
-  .row.end { justify-content:flex-end; margin-top:12px; }
-  .field { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:6px 0;
-           border-top:1px solid var(--line); }
-  .field input[type=number] { width:86px; text-align:right; padding:6px 8px; }
-  .field input[type=checkbox], .guard input { width:16px; height:16px; accent-color:var(--accent); }
-  .guard { display:flex; align-items:center; gap:8px; font:600 13px system-ui; color:var(--dim); cursor:pointer; }
-  .guard.on { color:var(--text); }
-  #mouse { padding:6px 8px; font-size:13px; max-width:260px; }
-  .dot { width:8px; height:8px; border-radius:50%; background:var(--red); box-shadow:0 0 8px var(--red); }
-  #pad { height:230px; display:flex; align-items:center; justify-content:center; color:var(--dim);
-         border:1px dashed var(--line); border-radius:10px; user-select:none; outline:none; }
-  #pad.live { border-color:var(--accent); color:var(--text); }
-  tr.dropped td { color:var(--red); }
-  tr.held td { color:var(--amber); }
-  tr.sent td { color:var(--violet); }
-  tr.other td { color:var(--dim); }
-  .legend { display:flex; gap:8px; margin-bottom:10px; }
-  .legend .dropped { color:var(--red); border-color:var(--red); }
-  .legend .held { color:var(--amber); border-color:var(--amber); }
-  .legend .sent { color:var(--violet); border-color:var(--violet); }
-  .scroll { max-height:calc(100vh - 220px); overflow:auto; }
-  @media (max-width:1100px) { .grid4 { grid-template-columns:repeat(2, 1fr); } }
-  @media (max-width:820px) { .grid4, .grid3, .grid2 { grid-template-columns:1fr; } header { padding:10px 12px; gap:10px; } main { padding:12px; } }
+  :root {
+    color-scheme: dark;
+    --bg:#0b0e13; --panel:#12161e; --surf:#191f29; --line:#262d38; --muted:#8390a4;
+    --dim:#9caabc; --text:#edf1f8; --green:#41d7ac; --accent:#4fe1be;
+    --red:#ff7b78; --amber:#f5bb6a; --blue:#79adff; --violet:#b3a5ff;
+    --mono:'Cascadia Mono',Consolas,monospace;
+  }
+  * { box-sizing:border-box; scrollbar-width:thin; scrollbar-color:#39414e transparent }
+  body { margin:0; color:var(--text); background:var(--bg); font:14px/1.5 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif; font-variant-numeric:tabular-nums }
+  button,input,select { color:inherit; font:inherit; font-variant-numeric:inherit }
+  button,select,input[type=checkbox],label.guard { cursor:pointer }
+  button:disabled,input:disabled,select:disabled { opacity:.45;cursor:default }
+  button { display:inline-flex; gap:8px; align-items:center; justify-content:center; border:1px solid transparent; background:none; padding:0; font-weight:550; white-space:nowrap; transition:background .12s,color .12s }
+  button:focus-visible,select:focus-visible,input:focus-visible,#pad:focus-visible,#holdZone:focus-visible,summary:focus-visible { outline:2px solid var(--accent);outline-offset:3px }
+  h1,h2,h3,p { margin:0 }
+  h1 { font-size:26px;letter-spacing:-.9px; font-weight:620;line-height:1.25 }
+  h2 { font-size:16px;letter-spacing:-.3px;font-weight:600 }
+  h3 { font-weight:600; font-size:13px }
+  h2 + p,.muted,.dim { color:var(--dim);font-size:13px }
+  .hidden,[hidden] {display:none!important}
+  .row,.between,.brand,nav,header .wrap,.guard,.split,.brandmark,.picker,.subhead,.tag { display:flex;align-items:center }
+  .row {gap:10px} .between, .split {justify-content:space-between;gap:14px}
+  .wrap { max-width:1304px; padding:0 clamp(16px,4vw,48px); margin:auto }
+  header {border-bottom:1px solid var(--line);background:#10141b}
+  header .wrap {min-height:68px;gap:clamp(24px,5.5vw,86px)}
+  .brand {font-size:20px;letter-spacing:-.7px;font-weight:680;gap:10px;line-height:1}
+  .brandmark {width:31px;height:36px}
+  .ic {width:17px;height:17px;flex-shrink:0;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  nav {align-self:stretch;gap:26px}
+  .tab-btn {height:100%;border:0;position:relative;color:var(--dim);font-size:14px;padding:0 2px}
+  .tab-btn:hover,.ghost:hover,.link:hover {color:white}
+  .tab-btn.on {color:var(--accent)}
+  .tab-btn.on:after {content:"";position:absolute;inset:auto 0 -1px;height:2px;background:var(--accent)}
+  .guard {margin-left:auto;gap:11px;color:var(--dim);font-size:13px;font-weight:600;white-space:nowrap}
+  .guard.on {color:var(--text)}
+  input[type=checkbox] {position:relative;appearance:none;width:36px;height:21px;background:#414b5b;border-radius:20px;margin:0;flex-shrink:0}
+  input[type=checkbox]:checked {background:var(--accent)}
+  input[type=checkbox]:before {content:"";display:block;width:15px;height:15px;background:#f7fbff;border-radius:50%;position:absolute;inset:3px auto auto 3px;transition:transform .14s}
+  input[type=checkbox]:checked:before {background:#0d2823;transform:translateX(15px)}
+  main.wrap {padding-top:28px;padding-bottom:24px}
+  .heading {margin-bottom:22px}
+  .subhead {gap:10px;margin-top:6px;color:var(--dim);font-size:13px}
+  .subhead .sep {color:#505b6d}
+  .tag {display:inline-flex;gap:7px;line-height:20px;white-space:nowrap;color:var(--green);font-size:12px;font-weight:560}
+  .tag:before {content:'';width:6px;height:6px;border-radius:50%;background:currentColor;box-shadow:0 0 0 3px #40ddac14}
+  .bad {color:var(--red)!important} .good,.link {color:var(--accent)} .warn {color:var(--amber)}
+  .ghost,select,.field input[type=number],.primary {border:1px solid #303947;background:var(--surf);border-radius:8px;font-size:13px;min-height:34px;padding:6px 12px}
+  .ghost:hover:not(:disabled),select:hover,.field input[type=number]:hover {background:#202735;border-color:#404c60}
+  .primary {background:var(--accent);border-color:transparent;color:#05251d;font-weight:650}
+  .primary:hover:not(:disabled) {background:#7fefd2}
+  .picker {position:relative;max-width:100%}
+  .picker .ic {position:absolute;left:13px;pointer-events:none;color:var(--dim)}
+  #mouse {height:40px;padding-left:38px;max-width:100%;width:300px;text-overflow:ellipsis}
+  select {padding:5px 10px;color:#dae2ec}
+  .note {display:flex;align-items:center;padding:11px 15px;border:1px solid #69513a;background:#261f19;color:#f7c681;border-radius:9px;margin:0 0 15px}
+  .stack {display:grid;gap:18px}
+  .grid4,.grid2,.main-grid,.metrics {display:grid;gap:16px;grid-template-columns:repeat(4,minmax(0,1fr))}
+  .grid2 {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .main-grid {grid-template-columns:minmax(0,1.9fr) minmax(320px,1fr)}
+  .card,.metric {border-radius:13px;border:1px solid var(--line);background:var(--panel);min-width:0;overflow:hidden}
+  .card {padding:21px 22px}
+  .flat {padding:0}
+  .metric {padding:16px 19px 15px;position:relative;--tone:var(--accent)}
+  .metric:nth-child(2){--tone:var(--blue)}
+  .metric:nth-child(3){--tone:var(--amber)}
+  .metric:nth-child(4){--tone:var(--violet)}
+  .metric .label {color:#b4bfce;font-size:13px;font-weight:500;display:flex;align-items:center;gap:8px}
+  .metric .ic {color:var(--tone);width:16px;height:16px}
+  .value {display:block;margin:6px 0 2px;font-weight:570;font-size:30px;letter-spacing:-1px;line-height:1.2}
+  .metric small {color:var(--muted);font-size:12px}
+  .metric .emphasis {color:var(--tone)}
+  .small {font:12px var(--mono);letter-spacing:-.25px;color:var(--dim)}
+  .link {font-size:13px;gap:6px} .link .ic{width:15px;height:15px}
+  .legend {display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px;font-size:12px;color:var(--dim)}
+  .key {display:inline-flex;align-items:center;gap:7px}
+  .key:before {content:'';height:8px;width:8px;background:var(--color,var(--green));border-radius:2px}
+  .key.risk {--color:var(--amber)}
+  .key.threshold:before {width:13px;height:0;border-top:1px dashed var(--dim);background:transparent}
+  .chart-box {height:200px;position:relative;margin:19px 0 8px}
+  canvas {width:100%;height:187px;display:block}
+  #overviewChart {height:100%;cursor:crosshair}
+  #chartTip {position:absolute;top:15px;left:0;padding:7px 10px;pointer-events:none;white-space:nowrap;border:1px solid #485466;background:#1f2935;border-radius:7px;box-shadow:0 6px 19px #0004;color:var(--text);font:12px var(--mono)}
+  .chart-foot {display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}
+  #holdCard {display:flex;flex-direction:column;position:relative}
+  #holdZone,#pad {touch-action:none;user-select:none;outline:none}
+  #holdZone {min-height:215px;flex:1;position:relative;overflow:hidden;cursor:crosshair;background:radial-gradient(ellipse at center,#1e34393b 0%,transparent 75%),radial-gradient(circle,#354352 0.8px,transparent 1px) center/16px 16px;margin:8px -8px 8px;border-radius:8px}
+  #holdZone svg {width:100%;height:100%;position:absolute;inset:0;pointer-events:none}
+  #holdZone:after {content:"";position:absolute;inset:auto 0 0;height:3px;border-radius:4px;background:var(--accent);transform-origin:left;transform:scaleX(var(--hold-progress,0));pointer-events:none}
+  .mouse-key {transition:fill .06s,stroke .06s}
+  .pressed {fill:#208e74;stroke:#77ffe1;stroke-width:1.5}
+  .readout {border-top:1px solid var(--line);padding-top:12px;font-size:12px;color:var(--dim)}
+  #holdTime {font:600 14px var(--mono);color:var(--accent)}
+  .padhelp {color:var(--dim);font-size:12px;margin:2px 0}
+  .table-head {padding:17px 22px}
+  .table-wrap {overflow:auto}
+  table {width:100%;border-collapse:collapse;white-space:nowrap;text-align:left}
+  th,td {padding:10px 20px;border-top:1px solid #242b35;font-size:13px}
+  th {background:#151a22;color:#92a0b2;font-size:11px;letter-spacing:.65px;text-transform:uppercase;font-weight:600;position:sticky;top:0;z-index:1}
+  td {color:#d8dfe9}
+  tbody tr:hover {background:#171d27}
+  td.num {font:12px var(--mono);color:#afbdd0}
+  .empty {padding:34px 18px;text-align:center;white-space:normal;color:var(--dim)}
+  .status {font-size:12px;display:inline-flex;align-items:center;gap:7px;color:var(--green)}
+  .status:before {content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
+  .status.dropped {color:var(--red)}
+  .status.held {color:var(--amber)}
+  .status.sent {color:var(--violet)}
+  .status.other {color:var(--dim)}
+  .status.bridged {color:var(--blue)}
+  .scroll {max-height:calc(100vh - 295px);min-height:180px}
+  .event-icon {width:15px;height:15px;color:var(--dim)}
+  .nowrap {white-space:nowrap}
+  .test {display:flex;flex-direction:column}
+  .test.active {border-color:#26886f}
+  .test .muted {margin-top:5px;min-height:44px}
+  .test .big {font-size:29px;font-weight:580;letter-spacing:-1px;margin:11px 0 8px}
+  .big small {font-size:14px;color:var(--dim);font-weight:400;letter-spacing:0}
+  .stat,.field {display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:34px;font-size:13px;color:var(--dim)}
+  .stat b {font-weight:550;color:var(--text)}
+  .test .row {margin-top:auto;padding-top:13px}
+  .test button {width:100%}
+  .track {height:4px;background:var(--line);border-radius:6px;margin:0 0 14px;overflow:hidden}
+  .track span {height:100%;border-radius:6px;background:var(--accent);display:block}
+  #pad {border:1px dashed #3c4656;padding:36px 20px;display:flex;flex-direction:column;justify-content:center;align-items:center;border-radius:12px;text-align:center;gap:6px;color:var(--dim);min-height:170px;background:radial-gradient(circle,#2b3441 .7px,transparent 1px) center/16px 16px}
+  #pad .ic {height:28px;width:28px;color:var(--accent)}
+  #pad.live {color:var(--accent);border-color:var(--green);background-color:#0f211f}
+  #pad strong {font-size:16px}
+  .field {gap:18px;min-height:47px;border-bottom:1px solid #222a36}
+  .field input[type=number] {text-align:right;width:80px;padding:4px 5px}
+  .section-gap {margin-top:20px}
+  .info {margin:9px 0 13px;color:var(--muted);font-size:12px;line-height:1.6}
+  .actions {display:flex;justify-content:flex-end;gap:12px;margin-top:14px}
+  .event-controls {display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  footer {font-size:12px;color:var(--muted);padding:17px 0 0}
+  footer .ic {width:14px;height:14px}
+  @media(max-width:980px){
+    .grid4,.metrics {grid-template-columns:repeat(2,minmax(0,1fr))}
+    .main-grid {grid-template-columns:minmax(0,1.5fr) minmax(290px,1fr)}
+    header .wrap{gap:22px}nav{gap:17px}
+    .metric {padding:14px 16px}
+  }
+  @media(max-width:780px){
+    header .wrap{flex-wrap:wrap;padding-top:16px;gap:12px}
+    nav{order:3;flex:1 0 100%;height:42px;justify-content:space-between;gap:0}
+    .main-grid,.grid2{grid-template-columns:minmax(0,1fr)}
+    main.wrap {padding-top:20px}
+    .heading{flex-wrap:wrap;gap:16px;margin-bottom:16px}
+    .heading .picker,#mouse{width:100%}
+    .card{padding:16px}
+    .flat{padding:0}
+    .table-head{padding:14px 16px}
+    .stack,.main-grid,.metrics,.grid2,.grid4 {gap:12px}
+    .metric .label{font-size:12px}.value{font-size:26px}
+    .metric small {font-size:11px}
+    h1 {font-size:23px}
+    .table-head,.chartheading {flex-wrap:wrap}
+    #holdZone {min-height:226px}
+    .tab-btn{font-size:13px;gap:6px}
+    .chart-foot .small {font-size:11px}
+    td,th{padding:10px 14px}
+  }
+  @media(max-width:520px){
+    .grid4{grid-template-columns:minmax(0,1fr)}
+    .test .muted {min-height:0}
+    .metric {padding:11px}
+    .metric .label {gap:5px}
+    .metric .label .ic{width:14px}
+    .metric small {display:block;min-height:16px}
+    .legend {gap:8px}
+    footer {align-items:flex-start!important;flex-direction:column;gap:7px!important}
+    #recentTable th:nth-child(3),#recentTable td:nth-child(3){display:none}
+    #recentTable td,#recentTable th{padding:9px;font-size:11px}
+    .tab-btn .ic{display:none}
+    .chart-box{height:170px}
+    h2{font-size:15px}
+  }
+  @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
 <header>
-  <h1>Mouse<span>Mend</span></h1>
-  <label class="guard" id="guardLabel"><input type="checkbox" id="guard">Guard</label>
-  <select id="mouse" title="The mouse the guard and the tests apply to"></select>
-  <span class="dot hidden" id="offline"></span>
-  <nav id="topnav">
-    <button class="tab-btn on" data-tab="tests">Tests</button>
-    <button class="tab-btn" data-tab="guard">Rules</button>
-    <button class="tab-btn" data-tab="events">Events</button>
-  </nav>
+  <div class="wrap">
+    <div class="brand"><svg class="brandmark" viewBox="0 0 34 36" aria-hidden="true"><rect x="7" y="1" width="21" height="34" rx="10.5" fill="#33d6aa"/><path d="M7 21h21v4a10.5 10.5 0 0 1-21 0Z" fill="#16a883"/><path d="M17.5 5v8" stroke="#0e4237" stroke-width="2.8" stroke-linecap="round"/><g transform="rotate(-32 17 22)"><rect x="1" y="17" width="32" height="10" rx="5" fill="#ffdb9d" stroke="#171c24" stroke-width="1.5"/><rect x="12" y="19" width="10" height="6" rx="1.5" fill="#bc8140"/><path d="M15 21h4m-4 2h4" stroke="#ffe3ad"/></g></svg>MouseMend</div>
+    <nav id="topnav" aria-label="Tuner">
+      <button class="tab-btn on" data-tab="overview" aria-controls="tab-overview"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Overview</button>
+      <button class="tab-btn" data-tab="tests" aria-controls="tab-tests"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h4l3-9 4 18 3-9h4"/></svg>Tests</button>
+      <button class="tab-btn" data-tab="guard" aria-controls="tab-guard"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h6m4 0h8"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="11" cy="18" r="2"/></svg>Rules</button>
+      <button class="tab-btn" data-tab="events" aria-controls="tab-events"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5h13M8 12h13M8 19h13M3 5h.2M3 12h.2M3 19h.2"/></svg>Events</button>
+    </nav>
+    <label class="guard" id="guardLabel"><span id="guardText">Guard</span><input type="checkbox" id="guard" role="switch" aria-label="Enable guard" disabled></label>
+  </div>
 </header>
-
-<main>
-  <section id="tab-tests" class="stack">
-    <div class="grid4">
-      <div class="card" data-test="clicks" data-target="100">
-        <h2>Clicks</h2>
-        <div class="muted">Click as you normally do. Double clicks by hand are fine.</div>
-        <div class="big"><span class="good-n">0</span> <small>/ 100</small></div>
-        <div class="stat"><span>Bugged double clicks</span><b class="wrong-n">0</b></div>
-        <div class="stat"><span>Double clicks by hand</span><b class="fast-n">0</b></div>
-        <div class="stat"><span>Fastest by hand, ms</span><b class="fastest-n"></b></div>
-        <div class="stat"><span>Bugged ones dropped by guard</span><b class="caught-n">0</b></div>
-        <div class="stat"><span>Clicks by hand dropped by guard</span><b class="eaten-n">0</b></div>
-        <div class="row end"><button class="primary start">Start</button><button class="ghost stop hidden">Stop</button></div>
+<main class="wrap">
+  <div class="between heading">
+    <div>
+      <h1 id="pageTitle">Input overview</h1>
+      <div class="subhead"><span class="tag" id="connection">Connecting</span><span class="sep">/</span><span id="uptime">Waiting for MouseMend</span></div>
+    </div>
+    <label class="picker"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/></svg><select id="mouse" aria-label="Mouse to guard and test" disabled><option>Detecting devices…</option></select></label>
+  </div>
+  <div class="note hidden" id="offline" role="status"></div>
+  <div class="note hidden" id="saveIssue" role="alert"></div>
+  <section id="tab-overview" class="stack">
+    <div class="metrics">
+      <div class="metric"><div class="label"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 9 12 4.5-5.3 2-2.2 5.5L9 9Zm7 7 5 5M3 3l2.4 2.4M9 2v3m-7 4h3m8-3 2-2M4 15l2-2"/></svg>Button presses</div><b class="value" id="metric-press">—</b><small id="detail-press">All buttons</small></div>
+      <div class="metric"><div class="label"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2c2 2 6 3.5 9 4v5c0 5-4 9-9 11-5-2-9-6-9-11V6c3-.5 7-2 9-4Z"/><path d="m8 12 2.5 2.5L16 9"/></svg>Filtered presses</div><b class="value" id="metric-filter">—</b><small id="detail-filter">Re-presses dropped</small></div>
+      <div class="metric"><div class="label"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4 2 18c-.6 1 .1 2.5 2 2.5h16c1.9 0 2.6-1.5 2-2.5L14 4c-1-2-3-2-4 0ZM12 9v4m0 3v.2"/></svg>Long drops</div><b class="value" id="metric-loss">—</b><small id="detail-loss">Held for 60 ms or more</small></div>
+      <div class="metric"><div class="label"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 15H6a5 5 0 0 1 0-10h4a5 5 0 0 1 5 5M16 9h2a5 5 0 0 1 0 10h-4a5 5 0 0 1-5-5M8 12h8" transform="rotate(-38 12 12)"/></svg>Gaps bridged</div><b class="value" id="metric-bridge">—</b><small id="detail-bridge">Continuous holds</small></div>
+    </div>
+    <div class="main-grid">
+      <article class="card">
+        <div class="between chartheading">
+          <div><h2>Click intervals</h2><p>Time from release to the next press</p></div>
+          <select id="overviewButton" aria-label="Interval chart button"><option value="pressLeft">Left button</option><option value="pressRight">Right button</option><option value="pressMiddle">Wheel button</option><option value="pressSide">Side buttons</option></select>
+        </div>
+        <div class="chart-box">
+          <canvas id="overviewChart" aria-label="Histogram of release to press intervals" role="img"></canvas><div id="chartTip" class="hidden"></div>
+        </div>
+        <div class="chart-foot">
+          <div class="legend"><span class="key">At or above window</span><span class="key risk">Below window</span><span class="key threshold" id="thresholdText">Window</span></div>
+          <span class="small" id="overCount"></span>
+        </div>
+      </article>
+      <article class="card" id="holdCard">
+        <div class="between"><h2>Hold test</h2><span class="small" id="holdState">Ready</span></div>
+        <p class="padhelp">Hold and drag here for 3 seconds without letting go.</p>
+        <div id="holdZone" tabindex="0" aria-label="Press and hold a mouse button here to test drag continuity"><svg viewBox="0 0 360 224" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <defs>
+    <linearGradient id="frame" x1="0" x2="1" y1=".5" y2=".5"><stop stop-color="#657587"/><stop offset=".08" stop-color="#25303b"/><stop offset=".48" stop-color="#111820"/><stop offset=".94" stop-color="#2e3946"/><stop offset="1" stop-color="#617083"/></linearGradient>
+    <linearGradient id="key" x2=".28" y2="1"><stop stop-color="#414e5d"/><stop offset="1" stop-color="#202933"/></linearGradient>
+    <radialGradient id="palm" cx=".49" cy=".2" r=".92"><stop stop-color="#354353"/><stop offset=".58" stop-color="#26303b"/><stop offset="1" stop-color="#161b24"/></radialGradient>
+    <linearGradient id="roller" x1="0" x2="1" y1="0" y2="0"><stop stop-color="#249c83"/><stop offset=".5" stop-color="#a1ffe7"/><stop offset="1" stop-color="#32c49d"/></linearGradient>
+    <pattern id="notches" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 .5H4" stroke="#0f594e" stroke-width="1.5"/></pattern>
+  </defs>
+  <g stroke="#364451" stroke-width=".8"><circle cx="180" cy="111" r="86" stroke-dasharray="2 6"/><circle cx="180" cy="111" r="101" stroke-dasharray="1 9"/></g>
+  <ellipse cx="180" cy="152" rx="69" ry="66" fill="#060a0f" opacity=".58"/>
+  <path d="M180 12 C134 12 117 44 117 91 C117 122 107 148 119 177 Q134 210 180 211 Q226 210 241 177 C252 148 243 122 243 91 C243 44 226 12 180 12Z" fill="url(#frame)" stroke="#758699" stroke-width="1.1"/>
+  <path d="M180 16C135 16 121 46 121 93Q121 104 118 130Q105 205 180 207Q255 205 242 130Q239 104 239 93C239 46 225 16 180 16Z" fill="#0b1017"/>
+  <g stroke-width="1.2" stroke="#516071" fill="url(#key)">
+    <path id="button0" class="mouse-key" d="M178 17Q123 18 122 86L122 95L167 101L167 55Q167 43 178 40Z"/>
+    <path id="button2" class="mouse-key" d="M182 17Q237 18 238 86L238 95L193 101L193 55Q193 43 182 40Z"/>
+  </g>
+  <path d="M122 99L169 105Q180 109 191 105L238 99Q238 111 241 136Q249 203 180 205Q111 203 119 136Q122 113 122 99Z" stroke="#475664" fill="url(#palm)"/>
+  <path d="M180 204Q112 202 118 138M180 204Q248 202 242 138" stroke="#6b8491" stroke-width=".85"/>
+  <rect x="171" y="44" width="18" height="39" rx="8" fill="#060e15" stroke="#465161"/>
+  <rect id="button1" class="mouse-key" x="174" y="47" width="12" height="31" rx="6" fill="url(#roller)"/>
+  <rect x="174" y="48" width="12" height="29" rx="5" fill="url(#notches)"/>
+  <rect x="176" y="89" width="8" height="9" rx="3" fill="#333d4c" stroke="#526072"/>
+  <path d="M167 161h7l4-9 5 16 4-7h6" stroke="#77e6ce" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+  <g stroke="#657384" stroke-width="1" fill="none"><path d="M145 64H112L94 46H51M215 64H248L266 46H309M180 83V114L226 152H309"/></g>
+  <g fill="#4fe1be"><circle cx="145" cy="64" r="3"/><circle cx="215" cy="64" r="3"/><circle cx="180" cy="83" r="3"/></g>
+  <g font-size="12" font-family="Segoe UI, sans-serif" font-weight="550" fill="#becbd9"><text x="50" y="39">Left</text><text x="309" y="39" text-anchor="end">Right</text><text x="309" y="145" text-anchor="end">Wheel</text></g>
+</svg></div>
+        <div class="between readout"><span id="holdLabel">Last hold</span><span id="holdTime">— ms</span></div>
+      </article>
+    </div>
+    <article class="card flat">
+      <div class="between table-head"><h2>Recent events</h2><button class="link" id="viewAll">View all events <svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></button></div>
+      <div class="table-wrap">
+        <table id="recentTable"><thead><tr><th>Session time</th><th>Input</th><th>Device</th><th>Interval</th><th>Result</th></tr></thead><tbody id="recent"><tr><td class="empty" colspan="5">Waiting for input</td></tr></tbody></table>
       </div>
-      <div class="card" data-test="up" data-target="200">
+    </article>
+  </section>
+  <section id="tab-tests" class="stack hidden">
+    <div class="grid4">
+      <div class="test card" data-test="clicks" data-target="100">
+        <h2>Clicks</h2>
+        <div class="muted">Click as you normally do. Quick pairs are fine.</div>
+        <div class="big"><span class="good-n">0</span> <small>/ 100</small></div><div class="track"><span></span></div>
+        <div class="stat"><span>Suspected double clicks</span><b class="wrong-n">0</b></div>
+        <div class="stat"><span>Double clicks by hand</span><b class="fast-n">0</b></div>
+        <div class="stat"><span>Fastest pair, ms</span><b class="fastest-n"></b></div>
+        <div class="stat"><span>Likely bounces filtered</span><b class="caught-n">0</b></div>
+        <div class="stat" title="These re-presses stayed down for at least 60 ms but never reached the app. A drag may have been interrupted."><span>Long drops</span><b class="long-drops">0</b></div>
+        <div class="stat"><span>Other dropped clicks</span><b class="eaten-n">0</b></div>
+        <div class="row end"><button class="primary start">Start test</button><button class="ghost stop hidden">Stop test</button></div>
+      </div>
+      <div class="test card" data-test="up" data-target="200">
         <h2>Scroll up</h2>
         <div class="muted">Wheel up only, notch by notch.</div>
-        <div class="big"><span class="good-n">0</span> <small>/ 200</small></div>
+        <div class="big"><span class="good-n">0</span> <small>/ 200</small></div><div class="track"><span></span></div>
         <div class="stat"><span>Ticks down</span><b class="wrong-n">0</b></div>
-        <div class="stat"><span>Fixed by guard</span><b class="caught-n">0</b></div>
-        <div class="row end"><button class="primary start">Start</button><button class="ghost stop hidden">Stop</button></div>
+        <div class="stat"><span>Filtered</span><b class="caught-n">0</b></div>
+        <div class="row end"><button class="primary start">Start test</button><button class="ghost stop hidden">Stop test</button></div>
       </div>
-      <div class="card" data-test="down" data-target="200">
+      <div class="test card" data-test="down" data-target="200">
         <h2>Scroll down</h2>
         <div class="muted">Wheel down only, notch by notch.</div>
-        <div class="big"><span class="good-n">0</span> <small>/ 200</small></div>
+        <div class="big"><span class="good-n">0</span> <small>/ 200</small></div><div class="track"><span></span></div>
         <div class="stat"><span>Ticks up</span><b class="wrong-n">0</b></div>
-        <div class="stat"><span>Fixed by guard</span><b class="caught-n">0</b></div>
-        <div class="row end"><button class="primary start">Start</button><button class="ghost stop hidden">Stop</button></div>
+        <div class="stat"><span>Filtered</span><b class="caught-n">0</b></div>
+        <div class="row end"><button class="primary start">Start test</button><button class="ghost stop hidden">Stop test</button></div>
       </div>
-      <div class="card" data-test="wheel" data-target="50">
+      <div class="test card" data-test="wheel" data-target="50">
         <h2>Wheel click</h2>
         <div class="muted">Press the wheel, one press at a time.</div>
-        <div class="big"><span class="good-n">0</span> <small>/ 50</small></div>
+        <div class="big"><span class="good-n">0</span> <small>/ 50</small></div><div class="track"><span></span></div>
         <div class="stat"><span>Double presses</span><b class="wrong-n">0</b></div>
-        <div class="stat"><span>Fixed by guard</span><b class="caught-n">0</b></div>
-        <div class="stat"><span>Presses by hand dropped by guard</span><b class="eaten-n">0</b></div>
-        <div class="row end"><button class="primary start">Start</button><button class="ghost stop hidden">Stop</button></div>
+        <div class="stat"><span>Filtered</span><b class="caught-n">0</b></div>
+        <div class="stat"><span>Other dropped presses</span><b class="eaten-n">0</b></div>
+        <div class="row end"><button class="primary start">Start test</button><button class="ghost stop hidden">Stop test</button></div>
       </div>
     </div>
-    <div id="pad" tabindex="0">Click and scroll here</div>
+    <div id="pad" tabindex="0"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/></svg><strong id="padTitle">Click and scroll here</strong><span>Start a test above, then use this area to keep the page still.</span></div>
     <div class="card">
-      <h2>Runs</h2>
+      <h2 style="margin-bottom:14px">Test history</h2><div class="table-wrap">
       <table>
-        <thead><tr><th>Finished</th><th>Test</th><th>Guard</th><th>Counted</th><th>Wrong</th><th>Fixed by guard</th><th>Gap before each wrong one, ms</th></tr></thead>
+        <thead><tr><th>Finished</th><th>Test</th><th>Guard</th><th>Counted</th><th>Wrong</th><th>Filtered</th><th>Long drops</th><th>Gap before each wrong one, ms</th></tr></thead>
         <tbody id="runs"></tbody>
-      </table>
+      </table></div>
     </div>
   </section>
 
@@ -143,32 +322,40 @@
     <div class="grid2">
       <div class="card">
         <h2>Clicks</h2>
-        <div class="field"><span>Drop a press that follows a release too soon</span><input type="checkbox" data-key="clickGuard"></div>
-        <div class="field"><span>Left, ms</span><input type="number" min="0" max="80" step="1" data-key="bounceLeft"></div>
-        <div class="field"><span>Right, ms</span><input type="number" min="0" max="80" step="1" data-key="bounceRight"></div>
-        <div class="field"><span>Middle (wheel), ms</span><input type="number" min="0" max="300" step="1" data-key="bounceMiddle"></div>
-        <div class="field"><span>Side buttons, ms</span><input type="number" min="0" max="80" step="1" data-key="bounceSide"></div>
+        <p class="info">The re-press window filters rapid repeats. A new press inside this window can also be the continuation of an interrupted drag.</p>
+        <label class="field"><span>Drop a press that follows a release too soon</span><input type="checkbox" data-key="clickGuard"></label>
+        <label class="field"><span>Left, ms</span><input type="number" min="0" max="80" step="1" data-key="bounceLeft"></label>
+        <label class="field"><span>Right, ms</span><input type="number" min="0" max="80" step="1" data-key="bounceRight"></label>
+        <label class="field"><span>Middle (wheel), ms</span><input type="number" min="0" max="300" step="1" data-key="bounceMiddle"></label>
+        <label class="field"><span>Side buttons, ms</span><input type="number" min="0" max="80" step="1" data-key="bounceSide"></label>
         <h2 style="margin-top:18px">Release delay</h2>
-        <div class="muted" style="margin-bottom:6px">Bridges a brief opening during a hold. 0 is off.</div>
-        <div class="field"><span>Left, ms</span><input type="number" min="0" max="50" step="1" data-key="holdLeft"></div>
-        <div class="field"><span>Right, ms</span><input type="number" min="0" max="50" step="1" data-key="holdRight"></div>
-        <div class="field"><span>Press bounce window, ms (0 is off)</span><input type="number" min="0" max="30" step="1" data-key="blipMs"></div>
-        <div class="muted hidden" id="hotkey" style="margin-top:14px">Ctrl+Alt+Shift+F11 switches the guard off.</div>
+        <div class="info">A delay can bridge a brief release during a drag. It also delays real releases. Set to 0 to turn it off.</div>
+        <label class="field"><span>Left, ms</span><input type="number" min="0" max="50" step="1" data-key="holdLeft"></label>
+        <label class="field"><span>Right, ms</span><input type="number" min="0" max="50" step="1" data-key="holdRight"></label>
+        <label class="field"><span>Short press window, ms</span><input type="number" min="0" max="30" step="1" data-key="blipMs"></label>
+        <h2 class="section-gap">Drag diagnostics</h2>
+        <p class="info">Observation only. These estimates never hold the button down. A continued motion can also be intentional.</p>
+        <div class="stat"><span>Releases during steady motion</span><b id="c-steady">—</b></div>
+        <div class="stat"><span>Likely joins with a 20 ms delay</span><b id="c-joins">—</b></div>
+        <div class="stat"><span>Motion continued without a re-press</span><b id="c-no-press">—</b></div>
+        <div class="stat"><span>Missing drag reports</span><b id="c-drag-lost">—</b></div>
+        <div class="muted hidden" id="hotkey" style="margin-top:14px">Press Ctrl+Alt+Shift+F11 to switch the guard off.</div>
       </div>
       <div class="card">
         <h2>Wheel</h2>
-        <div class="field"><span>Catch ticks that go the wrong way</span><input type="checkbox" data-key="wheelGuard"></div>
-        <div class="field"><span>Send corrected ticks</span><input type="checkbox" data-key="wheelResend"></div>
-        <div class="muted" style="margin-bottom:6px">Off: wrong ticks are dropped and nothing is sent. On: they are turned round and the first tick of a stroke is checked too, but programs that read raw input (some games) then get some ticks twice.</div>
-        <div class="field"><span>Turn them round (off: drop them)</span><input type="checkbox" data-key="wheelFlip"></div>
-        <div class="field"><span>Reversal window, ms</span><input type="number" min="0" max="600" step="5" data-key="reverseMs"></div>
-        <div class="field"><span>Confirm window, ms</span><input type="number" min="20" max="500" step="5" data-key="confirmMs"></div>
-        <div class="field"><span>Turn wait, ms (0 is off)</span><input type="number" min="0" max="5000" step="50" data-key="turnMs"></div>
+        <label class="field"><span>Catch ticks that go the wrong way</span><input type="checkbox" data-key="wheelGuard"></label>
+        <label class="field"><span>Send corrected ticks</span><input type="checkbox" data-key="wheelResend"></label>
+        <div class="muted" style="margin-bottom:6px">Sending corrected ticks can duplicate scrolling in games that read raw input.</div>
+        <label class="field"><span>Reverse misread ticks</span><input type="checkbox" data-key="wheelFlip"></label>
+        <label class="field"><span>Reversal window, ms</span><input type="number" min="0" max="600" step="5" data-key="reverseMs"></label>
+        <label class="field"><span>Confirm window, ms</span><input type="number" min="20" max="500" step="5" data-key="confirmMs"></label>
+        <label class="field"><span>Turn wait, ms (0 is off)</span><input type="number" min="0" max="5000" step="50" data-key="turnMs"></label>
         <div class="muted" style="margin-bottom:6px">The last direction is remembered. A later tick against it waits this long for a second one the same way; with none, it is dropped.</div>
-        <div class="field"><span>First tick wait, ms (0 is off)</span><input type="number" min="0" max="150" step="5" data-key="firstMs"></div>
+        <label class="field"><span>First tick wait, ms (0 is off)</span><input type="number" min="0" max="150" step="5" data-key="firstMs"></label>
         <h2 style="margin-top:18px">Counts</h2>
         <div class="stat"><span>Presses, left / right / other</span><b id="c-presses">0</b></div>
         <div class="stat"><span>Re-presses dropped</span><b id="c-bounces">0</b></div>
+        <div class="stat" title="A dropped re-press held for at least 60 ms can indicate an interrupted drag."><span>Long drops, left / right</span><b id="c-long">0 / 0</b></div>
         <div class="stat"><span>Openings bridged</span><b id="c-bridged">0</b></div>
         <div class="stat"><span>Wheel ticks</span><b id="c-ticks">0</b></div>
         <div class="stat"><span>Ticks turned round</span><b id="c-turned">0</b></div>
@@ -177,6 +364,7 @@
         <div class="stat"><span>Events from other mice</span><b id="c-mice">0</b></div>
         <div class="stat"><span>Not judged, mouse not recognised</span><b id="c-unknown">0</b></div>
         <div class="stat"><span>Not judged, callback too late</span><b id="c-late">0</b></div>
+        <div class="stat"><span>Wheel queue full</span><b id="c-wheel-full">0</b></div>
         <div class="stat"><span>Events from other programs</span><b id="c-other">0</b></div>
         <div class="row end"><button class="ghost" id="reset">Clear counts</button></div>
       </div>
@@ -196,19 +384,23 @@
     </div>
   </section>
 
-  <section id="tab-events" class="hidden">
-    <div class="card">
-      <div class="legend"><span class="chip dropped">dropped</span><span class="chip held">held back</span><span class="chip sent">sent by guard</span><span class="chip">other mouse or program</span></div>
-      <div class="scroll">
-        <table>
-          <thead><tr><th>#</th><th>Time, s</th><th>Event</th><th>Gap, ms</th><th>Mouse</th></tr></thead>
-          <tbody id="events"></tbody>
-        </table>
-      </div>
-    </div>
-  </section>
-</main>
 
+  <section id="tab-events" class="stack hidden">
+    <article class="card flat">
+      <div class="between table-head">
+        <div><h2>Input history</h2><p id="eventInfo">Most recent events</p></div>
+        <div class="event-controls">
+          <select id="filterEvent" aria-label="Filter by result"><option value="all">All results</option><option value="dropped">Dropped</option><option value="long">Long drops</option><option value="bridged">Bridged</option><option value="other">Other devices</option><option value="sent">Sent by guard</option></select>
+          <select id="filterButton" aria-label="Filter by input"><option value="all">All inputs</option><option value="0">Left button</option><option value="1">Right button</option><option value="2">Wheel click</option><option value="wheel">Scrolling</option><option value="side">Side buttons</option></select>
+          <button class="ghost" id="freeze" aria-pressed="false"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="3"/></svg>Pause view</button>
+        </div>
+      </div>
+      <div class="table-wrap scroll"><table><thead><tr><th>ID</th><th>Session time</th><th>Input</th><th>Device</th><th>Interval</th><th>Result</th></tr></thead><tbody id="events"></tbody></table></div>
+    </article>
+    <p class="muted">For a press, the interval is the gap since release. For a release, it is the time the button stayed down. Events from other devices appear for reference.</p>
+  </section>
+  <footer class="between"><span class="row"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg> Local session · <span id="retention">Saved on this PC</span></span><span id="buildStamp"></span></footer>
+</main>
 <script>
 (function () {
   'use strict';
@@ -220,7 +412,13 @@
 
   function $(id) { return document.getElementById(id); }
   function post(path, body) {
-    return fetch(path, { method: 'POST', headers: HEADERS, body: JSON.stringify(body || {}) }).catch(function () {});
+    return fetch(path, { method: 'POST', headers: HEADERS, body: JSON.stringify(body || {}),signal:AbortSignal.timeout(4500) }).then(function(r){
+      if(!r.ok)throw Error('rejected');
+      $('saveIssue').classList.add('hidden');
+    }).catch(function () {
+      text('saveIssue','Change not confirmed. Check the current value and try again.');
+      $('saveIssue').classList.remove('hidden');
+    });
   }
 
   // This page is used with a mouse that clicks twice by itself. A second
@@ -235,15 +433,20 @@
   // tabs
   function showTab(name) {
     document.querySelectorAll('.tab-btn').forEach(function (x) { x.classList.toggle('on', x.dataset.tab === name); });
-    ['tests', 'guard', 'events'].forEach(function (t) { $('tab-' + t).classList.toggle('hidden', t !== name); });
+    ['overview','tests', 'guard', 'events'].forEach(function (t) { $('tab-' + t).classList.toggle('hidden', t !== name); });
+    text('pageTitle',({overview:'Input overview',tests:'Button & wheel tests',guard:'Guard rules',events:'Event log'})[name]);
+    document.querySelectorAll('.tab-btn').forEach(function(b){if(b.dataset.tab===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
     if (state) draw();
   }
   // #rules and #events open those tabs (links from the website and the README).
-  var fromHash = { '#rules': 'guard', '#events': 'events' }[location.hash];
-  if (fromHash) showTab(fromHash);
+  function route(){showTab(({'#rules':'guard','#events':'events','#tests':'tests'})[location.hash]||'overview');}
+  function navigate(name){ location.hash=name==='guard'?'rules':name; showTab(name); }
+  window.addEventListener('hashchange',route);
+  $('viewAll').addEventListener('click',function(){navigate('events');});
+  route();
   document.querySelectorAll('.tab-btn').forEach(function (b) {
     b.addEventListener('click', function () {
-      showTab(b.dataset.tab);
+      navigate(b.dataset.tab);
     });
   });
 
@@ -307,10 +510,18 @@
         eaten.classList.toggle('bad', !!(t && t.eaten));
       }
       card.querySelector('.good-n').textContent = good;
+      card.classList.toggle('active',name===live);
+      card.querySelector('.track span').style.width=Math.min(100,good*100/(t&&t.target||Number(card.dataset.target)))+'%';
+      text('padTitle',live?TEST_LABEL[live]+' test in progress':'Click and scroll here');
       var w = card.querySelector('.wrong-n');
       w.textContent = wrong;
       w.classList.toggle('bad', wrong > 0);
       card.querySelector('.caught-n').textContent = caught;
+      var longDrops = card.querySelector('.long-drops');
+      if (longDrops) {
+        longDrops.textContent = t ? (t.longDrops || 0) : 0;
+        longDrops.classList.toggle('bad', !!(t && t.longDrops));
+      }
       card.querySelector('.start').classList.toggle('hidden', live === name);
       card.querySelector('.stop').classList.toggle('hidden', live !== name);
       card.querySelector('.start').disabled = !!live && live !== name;
@@ -318,11 +529,12 @@
     var html = '';
     for (var i = state.runs.length - 1; i >= 0; i--) {
       var r = state.runs[i];
-      html += '<tr' + (r.old ? ' class="other" title="Counted under older rules"' : '') + '><td>' + r.finishedAt + '</td><td>' + (TEST_LABEL[r.name] || r.name) + '</td><td>' + (r.guarded ? 'on' : 'off') +
+      html += '<tr' + (r.old ? ' class="other" title="Counted under older rules"' : '') + '><td>' + safe(r.finishedAt) + '</td><td>' + (TEST_LABEL[r.name] || r.name) + '</td><td>' + (r.guarded ? 'on' : 'off') +
               '</td><td>' + r.good + '</td><td' + (r.wrong ? ' class="bad"' : '') + '>' + r.wrong + '</td><td>' + r.caught +
+              '</td><td>' + (r.name === 'clicks' && r.v >= 6 ? r.longDrops : '—') +
               '</td><td>' + r.wrongGaps.map(function (g) { return g < 0 ? '?' : g.toFixed(1); }).join('  ') + '</td></tr>';
     }
-    $('runs').innerHTML = html;
+    $('runs').innerHTML = html || empty(8,'Completed tests will appear here.');
   }
 
   // The mouse picker: every mouse seen so far, plus the one that is set even
@@ -373,6 +585,12 @@
     var c = state.counters;
     $('c-presses').textContent = c.presses[0] + ' / ' + c.presses[1] + ' / ' + (c.presses[2] + c.presses[3] + c.presses[4]);
     $('c-bounces').textContent = c.bounces.reduce(function (a, b) { return a + b; }, 0);
+    $('c-long').textContent = c.longDrops ? c.longDrops[0] + ' / ' + c.longDrops[1] : '—';
+    $('c-wheel-full').textContent = (state.hook||{}).wheelQueueFull || 0;
+    text('c-steady',fmt(c.steadyReleases));
+    text('c-joins',fmt(c.predictedJoins));
+    text('c-no-press',fmt(c.continuedNoPress));
+    text('c-drag-lost',fmt((state.hook||{}).dragReportsLost));
     $('c-bridged').textContent = c.bridged;
     $('c-ticks').textContent = c.ticks;
     $('c-turned').textContent = c.ticksTurned;
@@ -389,57 +607,187 @@
     $('c-other').textContent = c.otherPrograms;
   }
 
-  // Bars left of the line are what the rule drops, bars right of it pass.
-  function drawHist(canvas, h, limitMs) {
-    // Draw in CSS pixels at the screen's own density, so text stays 11px sharp.
-    var dpr = window.devicePixelRatio || 1;
-    var W = canvas.clientWidth, H = canvas.clientHeight;
-    if (!W || !H) return;
-    if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
-      canvas.width = Math.round(W * dpr);
-      canvas.height = Math.round(H * dpr);
-    }
-    var ctx = canvas.getContext('2d');
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    var css = getComputedStyle(document.documentElement);
-    var col = function (n) { return css.getPropertyValue(n).trim(); };
-    ctx.clearRect(0, 0, W, H);
-    var n = h.bins.length, max = 1, i;
-    for (i = 0; i < n; i++) if (h.bins[i] > max) max = h.bins[i];
-    var left = 30, bottom = 20, top = 16, plotW = W - left - 6, plotH = H - bottom - top;
-    var span = n * h.binMs, bw = plotW / n;
-    ctx.font = '11px system-ui';
-    ctx.fillStyle = col('--dim');
-    ctx.strokeStyle = col('--line');
-    ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(left, top + plotH + 0.5); ctx.lineTo(left + plotW, top + plotH + 0.5); ctx.stroke();
-    ctx.textAlign = 'center';
-    for (i = 0; i <= 4; i++) ctx.fillText(String(Math.round(span * i / 4)), left + plotW * i / 4, H - 5);
-    ctx.textAlign = 'right';
-    ctx.fillText(String(max), left - 6, top + 9);
-    for (i = 0; i < n; i++) {
-      if (!h.bins[i]) continue;
-      var bh = Math.max(2, plotH * h.bins[i] / max);
-      ctx.fillStyle = (i + 1) * h.binMs <= limitMs ? col('--red') : col('--green');
-      ctx.fillRect(left + i * bw + 0.5, top + plotH - bh, Math.max(1.5, bw - 1), bh);
-    }
-    if (limitMs > 0 && limitMs <= span) {
-      var x = Math.round(left + plotW * limitMs / span) + 0.5;
-      ctx.strokeStyle = col('--accent');
-      ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, top + plotH); ctx.stroke();
-    }
-    ctx.textAlign = 'right';
-    ctx.fillStyle = col('--dim');
-    ctx.fillText('longer than ' + span + ': ' + h.over, left + plotW, 10);
+
+  var compact = new Intl.NumberFormat('en-US');
+  function fmt(n) { return compact.format(Number(n) || 0); }
+  function countAll(v) { return (v || []).reduce(function (n,x) {return n+x;},0); }
+  function text(id,value) { if ($(id).textContent !== String(value)) $(id).textContent=value; }
+  function safe(value) {
+    return String(value == null ? '' : value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+  function sessionTime(ms) {
+    var seconds=Math.floor(ms/1000);
+    return [Math.floor(seconds/3600), Math.floor(seconds/60)%60,seconds%60].map(function(n) {return String(n).padStart(2,'0');}).join(':')+'.'+String(Math.floor(ms%1000)).padStart(3,'0');
+  }
+  function summary() {
+    var c=state.counters, total=countAll(c.presses), filtered=countAll(c.bounces), long=countAll(c.longDrops);
+    text('metric-press',fmt(total));
+    text('metric-filter',fmt(filtered));
+    text('metric-loss',c.longDrops?fmt(long):'—');
+    text('metric-bridge',fmt(c.bridged));
+    text('detail-press',fmt(c.presses[0])+' left  ·  '+fmt(c.presses[1])+' right');
+    text('detail-filter', (total? (100*filtered/total).toFixed(1) : '0')+'% of all presses');
+    text('detail-bridge',state.config.holdLeft?'Left delay '+state.config.holdLeft+' ms':'Left delay off');
+    $('metric-loss').classList.toggle('emphasis',long>0);
+    text('guardText',state.enabled?'Guard on':'Guard off');
+    var sec=Math.floor(state.now/1000);
+    text('uptime','Session '+(sec>=3600?Math.floor(sec/3600)+'h ':'')+(sec>=60?Math.floor(sec/60)%60+'m':sec+'s'));
+    text('retention',state.config.keepDays?'Stored for '+state.config.keepDays+' days':'No automatic deletion');
+    text('buildStamp',state.build?'Build '+state.build:'');
   }
 
-  function drawHists() {
-    var key = $('histButton').value;
-    var cfg = state.config;
-    var limit = !cfg.clickGuard ? 0 : key === 'pressLeft' ? cfg.bounceLeft : key === 'pressRight' ? cfg.bounceRight : key === 'pressMiddle' ? cfg.bounceMiddle : cfg.bounceSide;
-    drawHist($('histPress'), state.hist[key], limit);
-    drawHist($('histReverse'), state.hist.reverse, cfg.wheelGuard ? cfg.reverseMs : 0);
+  var zone=$('holdZone'),pressed=new Map(),pulse=0,lastPulse=0;
+  function showHold() {
+    if(!pressed.size)return;
+    var active=pressed.entries().next().value;
+    var elapsed=performance.now()-active[1];
+    zone.style.setProperty('--hold-progress',Math.min(1,elapsed/3000));
+    text('holdState',elapsed>=3000?'3 s reached':'Holding');
+    text('holdLabel',BUTTONS[active[0]]+' held');
+    text('holdTime',fmt(Math.round(elapsed))+' ms');
   }
+  function down(btn) {
+    if(btn<0||btn>4||pressed.has(btn))return;
+    if($('button'+btn))$('button'+btn).classList.add('pressed');
+    pressed.set(btn,performance.now());
+    text('holdState','Holding');
+    $('holdState').classList.add('good');
+    if(!pulse)pulse=setInterval(showHold,40);
+    showHold();
+  }
+  function up(btn,cancel) {
+    if(!pressed.has(btn))return;
+    var elapsed=performance.now()-pressed.get(btn);
+    pressed.delete(btn);
+    if($('button'+btn))$('button'+btn).classList.remove('pressed');
+    if(pressed.size){showHold();return;}
+    clearInterval(pulse);pulse=0;
+    text('holdLabel',cancel?'Test interrupted':BUTTONS[btn]+' released');
+    text('holdTime',cancel?'— ms':fmt(Math.round(elapsed))+' ms');
+    zone.style.setProperty('--hold-progress',cancel?0:Math.min(1,elapsed/3000));
+    text('holdState',cancel?'Ready':elapsed>=3000?'3 s reached':'Released');
+    $('holdState').classList.toggle('good',!cancel&&elapsed>=3000);
+  }
+  function cancelHold(){Array.from(pressed.keys()).forEach(function(b){up(b,true);});}
+  zone.addEventListener('pointerdown',function(e){
+    if(e.pointerType!=='mouse')return;
+    e.preventDefault();
+    zone.setPointerCapture(e.pointerId);
+    down(e.button);
+  });
+  zone.addEventListener('pointermove',function(e){
+    if(!pressed.size||e.pointerType!=='mouse')return;
+    [1,2,4,8,16].forEach(function(mask,btn){
+      if(e.buttons&mask)down(btn);else up(btn,false);
+    });
+  });
+  zone.addEventListener('pointerup',function(e){up(e.button,false);});
+  zone.addEventListener('lostpointercapture',cancelHold);
+  zone.addEventListener('pointercancel',cancelHold);
+  window.addEventListener('blur',cancelHold);
+  ['contextmenu','auxclick','dblclick'].forEach(function(name){zone.addEventListener(name,function(e){e.preventDefault();});});
+  zone.addEventListener('wheel',function(e){
+    e.preventDefault();clearTimeout(lastPulse);
+    if(!pressed.size){
+      $('button1').classList.add('pressed');
+      text('holdState',e.deltaY>0?'Scroll down':'Scroll up');
+      lastPulse=setTimeout(function(){if(!pressed.has(1))$('button1').classList.remove('pressed');if(!pressed.size)text('holdState','Ready');},300);
+    }
+  },{passive:false});
+
+  function graphData(id) {
+    var key=$(id).value,cfg=state.config;
+    var windowMs={pressLeft:cfg.bounceLeft,pressRight:cfg.bounceRight,pressMiddle:cfg.bounceMiddle,pressSide:cfg.bounceSide}[key];
+    return {h:state.hist[key],threshold:state.enabled&&cfg.clickGuard?windowMs:0};
+  }
+  var cachedGraph='',hoverIndex=-1;
+  function drawChart(canvas,h,threshold,big) {
+    var w=canvas.clientWidth,H=canvas.clientHeight,scale=window.devicePixelRatio||1;
+    if (!w||!H)return;
+    var key=JSON.stringify([h,threshold,w,H,scale,hoverIndex]);
+    if (big&&key===cachedGraph)return;
+    if (big)cachedGraph=key;
+    var ctx=canvas.getContext('2d');
+    if(canvas.width!==Math.round(w*scale)||canvas.height!==Math.round(H*scale)){
+      canvas.width=Math.round(w*scale);canvas.height=Math.round(H*scale);
+    }
+    ctx.setTransform(scale,0,0,scale,0,0);ctx.clearRect(0,0,w,H);
+    var n=h.bins.length,span=n*h.binMs,max=Math.max.apply(null,h.bins);
+    var cMax=Math.max(4,max),factor=Math.pow(10,Math.floor(Math.log10(cMax/4)));
+    var step=Math.ceil(cMax/(factor*4))*factor;
+    var l=step>=250?49:33,t=18,R=w-13,B=H-24,bw=(R-l)/n;
+    var css=getComputedStyle(document.documentElement);
+    var col=function(k){return css.getPropertyValue(k).trim();};
+    var mint=col('--green'),amber=col('--amber');
+    ctx.font='11px Segoe UI, sans-serif';ctx.lineWidth=1;
+    for(var i=0;i<5;i++){
+      var y=Math.round(B-i*(B-t)/4)+.5;
+      ctx.strokeStyle=i===0?'#39404d':'#262f3a';ctx.beginPath();ctx.moveTo(l,y);ctx.lineTo(R,y);ctx.stroke();
+      ctx.fillStyle=col('--muted');ctx.textAlign='right';ctx.fillText(fmt(i*step),l-8,y+3);
+    }
+    var ticks=w<450?4:8;
+    for(var j=0;j<=ticks;j++){
+      ctx.fillStyle=col('--muted');ctx.textAlign=j===ticks?'right':'center';
+      ctx.fillText(Math.round(j*span/ticks)+(j===ticks?' ms':''),l+(R-l)*j/ticks, H-4);
+    }
+    if(threshold>0){
+      var anchor=Math.min(R,l+(R-l)*threshold/span);
+      ctx.fillStyle='rgba(243,182,105,.055)';ctx.fillRect(l,t,anchor-l,B-t);
+      ctx.strokeStyle='#b5956f';ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(anchor,t);ctx.lineTo(anchor,B);ctx.stroke();ctx.setLineDash([]);
+      ctx.textAlign='left';ctx.fillStyle=amber;ctx.fillText(threshold+' ms',Math.min(R-42,anchor+5),12);
+    }
+    for(var v=0;v<n;v++){
+      var amount=h.bins[v],x=l+v*bw;
+      var bh=Math.max(2,(B-t)*amount/(4*step));
+      if(big&&v===hoverIndex){
+        ctx.fillStyle='#ffffff12';ctx.fillRect(x,t,bw,B-t);
+      }
+      if(!amount)continue;
+      var color=(v+1)*h.binMs<=threshold?amber:mint;
+      var grad=ctx.createLinearGradient(0,B-bh,0,B);
+      grad.addColorStop(0,color);grad.addColorStop(1,color+'8e');
+      ctx.fillStyle=grad;
+      ctx.beginPath();ctx.roundRect(x+.25,B-bh,Math.max(1,bw*.78),bh,[1.6,1.6,0,0]);ctx.fill();
+    }
+    if(!max){
+      ctx.fillStyle=col('--dim');ctx.font='13px Segoe UI, sans-serif';ctx.textAlign='center';
+      var msg=h.over?'All gaps exceed this range':'Waiting for another press';
+      var width=ctx.measureText(msg).width;
+      ctx.fillStyle=col('--panel');ctx.fillRect((w-width)/2-10,H/2-13,width+20,26);
+      ctx.fillStyle=col('--dim');ctx.fillText(msg,w/2,H/2+4);
+    }
+    if (big){
+      canvas.plot={l:l,r:R,bw:bw};
+      text('thresholdText',threshold?'Window '+threshold+' ms':'Window off');
+      text('overCount',fmt(h.over)+' over '+span+' ms');
+      canvas.setAttribute('aria-label',fmt(countAll(h.bins))+' gaps under '+span+' ms. '+fmt(h.over)+' longer gaps. Window '+threshold+' ms.');
+    }
+  }
+  function overviewChart() {
+    if(!state||$('tab-overview').classList.contains('hidden'))return;
+    var g=graphData('overviewButton');drawChart($('overviewChart'),g.h,g.threshold,true);
+  }
+  function drawHists() {
+    var g=graphData('histButton');
+    drawChart($('histPress'),g.h,g.threshold,false);
+    drawChart($('histReverse'),state.hist.reverse,state.enabled&&state.config.wheelGuard?state.config.reverseMs:0,false);
+  }
+  function leaveChart(){hoverIndex=-1;$('chartTip').classList.add('hidden');overviewChart();}
+  $('overviewButton').addEventListener('change',leaveChart);
+  $('overviewChart').addEventListener('pointerleave',leaveChart);
+  $('overviewChart').addEventListener('pointermove',function(e){
+    if(!state||!this.plot)return;
+    var p=this.plot,x=e.clientX-this.getBoundingClientRect().left;
+    if(x<p.l||x>=p.r){leaveChart();return;}
+    var h=graphData('overviewButton').h;
+    hoverIndex=Math.floor((x-p.l)/p.bw);
+    if(hoverIndex<0||hoverIndex>=h.bins.length){leaveChart();return;}
+    text('chartTip',hoverIndex*h.binMs+'–'+(hoverIndex+1)*h.binMs+' ms · '+fmt(h.bins[hoverIndex])+' gaps');
+    var tip=$('chartTip');tip.classList.remove('hidden');
+    tip.style.left=Math.max(0,Math.min(x+10,this.clientWidth-tip.offsetWidth))+'px';
+    overviewChart();
+  });
+  window.addEventListener('resize',function(){if(state)draw();});
 
   function eventText(e) {
     if (e.k === 0) return BUTTONS[e.b] + (e.d ? ' down' : ' up');
@@ -490,41 +838,89 @@
     }
   }
 
+
+  var paused=null, lastEventKey='',lastRecentKey='';
+  function resultType(e){
+    if(e.k===0&&e.v===2&&e.x&&!e.d&&e.g>=60)return 'long';
+    if(e.k===0&&e.x&&(e.v===4||e.fate===2))return 'bridged';
+    if(e.k===3&&e.st===1)return 'sent';
+    return eventClass(e);
+  }
+  function record(e,full) {
+    var type=resultType(e),label=({long:'Long drop',bridged:'Bridged',held:'Held',dropped:'Dropped',sent:'Sent',other:'Bypassed'})[type]||'Passed';
+    var mouse=e.src===1?'Other program':e.src===2?'Guard':e.dev?deviceName(e.dev):e.k===3?'Timer':'Unknown';
+    var interval=e.g>=0?e.g.toLocaleString('en-US',{maximumFractionDigits:1})+' ms':'—';
+    return '<tr>'+(full?'<td class="num">'+fmt(e.s)+'</td>':'')+'<td class="num">'+sessionTime(e.t)+'</td><td class="nowrap">'+safe(eventText(e))+'</td><td class="dim">'+safe(mouse)+'</td><td class="num">'+interval+'</td><td><span class="status '+(type==='long'?'dropped':type)+'">'+label+'</span></td></tr>';
+  }
+  function empty(n,s){return '<tr><td class="empty" colspan="'+n+'">'+s+'</td></tr>';}
+  function recentEvents(){
+    if(lastRecentKey===seq)return;
+    lastRecentKey=seq;
+    $('recent').innerHTML=rows.slice(-5).reverse().map(function(e){return record(e,false);}).join('') || empty(5,'Press a button or turn the wheel to see events here.');
+  }
   function drawEvents() {
-    var html = '';
-    for (var i = rows.length - 1; i >= 0 && i >= rows.length - 300; i--) {
-      var e = rows[i];
-      html += '<tr class="' + eventClass(e) + '"><td>' + e.s + '</td><td>' + (e.t / 1000).toFixed(3) + '</td><td>' +
-              eventText(e) + '</td><td>' + (e.g >= 0 ? e.g.toFixed(1) : '') + '</td><td>' +
-              (e.src === 1 ? 'another program' : e.src === 2 ? 'guard' : e.dev ? deviceName(e.dev) : e.k === 3 ? '' : 'not recognised') + '</td></tr>';
-    }
-    $('events').innerHTML = html;
+    var status=$('filterEvent').value,button=$('filterButton').value;
+    var key=[paused?'paused':seq,button,status].join('/');
+    if(key===lastEventKey)return;
+    lastEventKey=key;
+    var list=(paused||rows).filter(function(e){
+      if(status!=='all' && status!==resultType(e))return false;
+      if(button==='all')return true;
+      if(button==='wheel')return e.k===1||e.k===2||(e.k===3&&e.st!==1);
+      return (e.k===0||(e.k===3&&e.st===1)) && (button==='side'?e.b>=3:String(e.b)===button);
+    }).slice(-300).reverse();
+    text('eventInfo',(paused?'Paused · ':'Live · ')+fmt(list.length)+' recent events');
+    $('events').innerHTML=list.map(function(e){return record(e,true);}).join('')||empty(6,'No matching events in the recent history.');
   }
-
+  ['filterEvent','filterButton'].forEach(function(id){$(id).addEventListener('change',drawEvents);});
+  function freezeView(freeze){
+    paused=freeze?rows.map(function(r){return Object.assign({},r);}):null;
+    $('freeze').setAttribute('aria-pressed',String(!!paused));
+    $('freeze').innerHTML=paused?'<svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 4 13 8-13 8Z"/></svg>Resume view':'<svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="3"/></svg>Pause view';
+    lastEventKey='';
+    drawEvents();
+  }
+  $('freeze').addEventListener('click',function(){if(meant(this))freezeView(!paused);});
   function draw() {
-    drawTests();
+    if(!state)return;
+    summary();
     drawSettings();
-    if (!$('tab-guard').classList.contains('hidden')) drawHists();
-    if (!$('tab-events').classList.contains('hidden')) drawEvents();
+    if(!$('tab-tests').classList.contains('hidden'))drawTests();
+    if(!$('tab-guard').classList.contains('hidden'))drawHists();
+    if(!$('tab-overview').classList.contains('hidden')){overviewChart();recentEvents();}
+    if(!$('tab-events').classList.contains('hidden'))drawEvents();
   }
-
+  function statusLabel(label,mode,note) {
+    text('connection',label);
+    $('connection').className='tag '+mode;
+    text('offline',note);
+    $('offline').classList.toggle('hidden',!note);
+  }
   function poll() {
-    fetch('/api/state?since=' + seq).then(function (r) { return r.json(); }).then(function (s) {
-      $('offline').classList.toggle('hidden', s.recording !== false);
-      $('offline').title = 'MouseMend cannot write its recording file';
-      // The program was replaced by a newer build: this page belongs to the old one.
-      if (s.build && BUILD.indexOf('FBW_BUILD') < 0 && s.build !== BUILD) { location.reload(); return; }
-      if (s.seq < seq) rows = [];            // the program was restarted
-      rows = rows.concat(s.events);
-      if (rows.length > 600) rows = rows.slice(rows.length - 600);
-      if (s.events.length) settle(rows);
-      seq = s.seq;
-      state = s;
+    fetch('/api/state?since='+seq,{cache:'no-store',signal:AbortSignal.timeout(4500)}).then(function(r){
+      if(!r.ok)throw Error('offline');return r.json();
+    }).then(function(s){
+      if(s.build && BUILD.indexOf('FBW_BUILD')<0 && s.build!==BUILD){location.reload();return;}
+      if(!s.counters||!Array.isArray(s.events)||!s.config)throw Error('invalid snapshot');
+      if(s.seq<seq || (state && s.now<state.now)){
+        rows=[];paused=null;lastRecentKey=lastEventKey='';mouseList='';
+        if($('freeze').getAttribute('aria-pressed')==='true')freezeView(false);
+      }
+      rows=rows.concat(s.events);
+      if(rows.length>1500)rows=rows.slice(-1500);
+      if(s.events.length)settle(rows);
+      seq=s.seq;
+      state=s;
+      if(!s.recording)statusLabel('Live','warn','MouseMend cannot save the event log. Live monitoring is still available.');
+      else if(!s.rawInput&&s.mouse)statusLabel('Limited','warn','Device identification is unavailable. The selected mouse is not being filtered.');
+      else statusLabel('Live','','');
+      $('guard').disabled=false;
+      $('mouse').disabled=false;
       draw();
-    }).catch(function () {
-      $('offline').title = 'MouseMend is not answering';
-      $('offline').classList.remove('hidden');
-    }).then(function () { setTimeout(poll, 250); });
+    }).catch(function(){
+      statusLabel('Offline','bad','MouseMend is not answering. Reconnecting…');
+      $('guard').disabled=true;$('mouse').disabled=true;
+    }).then(function(){setTimeout(poll,document.hidden?1500:300);});
   }
   poll();
 })();

@@ -3,8 +3,8 @@
 // The mouse hook never touches this file's code.
 //
 // Recorded per event: time, button or wheel size, the gap to the event before,
-// and what the filter did. Never recorded: cursor position, window titles,
-// keyboard input, mouse movement.
+// and what the filter did. Drag reports contain motion consistency metrics.
+// Never record cursor positions, movement vectors, window titles or keys.
 #pragma once
 #include <cmath>
 #include <cstdio>
@@ -61,7 +61,8 @@ constexpr double kStopGuardMs = 500;
 constexpr double kStopClickMs = 400;
 // Runs are counted by rules that have changed. Runs written under older rules
 // are still listed, marked as such, but the test cards only use current ones.
-constexpr int kRunsVersion = 5;   // 5: the clicks test leaves out the wheel button, which has its own test
+constexpr int kRunsVersion = 6;   // 6: separate long suppressed re-presses in the clicks test
+constexpr double kLongDropMs = 60; // same diagnostic threshold as the replay tool
 
 struct TestRun {
     int    id = kNoTest;
@@ -73,6 +74,7 @@ struct TestRun {
     int    fast = 0;                 // clicks: of the good ones, double clicks by hand
     float  fastest = -1;             // clicks: the shortest release to press gap a finger made, ms
     int    caught = 0;               // faults the guard removed
+    int    longDrops = 0;            // a suppressed re-press lasted at least 60 ms
     int    eaten = 0;                // clicks: presses a finger made that the guard dropped
     int    version = kRunsVersion;   // the counting rules it was written under
     double startedT = 0, lastT = 0;
@@ -98,6 +100,8 @@ struct Hist {
 struct Counters {
     uint64_t presses[kButtons] = {};
     uint64_t bounces[kButtons] = {};
+    uint64_t longDrops[kButtons] = {};
+    uint64_t steadyReleases = 0, predictedJoins = 0, continuedNoPress = 0;
     uint64_t bridged = 0;
     uint64_t ticks = 0;
     uint64_t reversalsDropped = 0;
@@ -155,6 +159,26 @@ public:
         events_.push_back(it);
         if (events_.size() > kKeep) events_.pop_front();
         writeLog(it);
+    }
+
+    // Comment rows preserve the CSV event schema and existing replay tools.
+    // t_ms is on the same clock as its release. Wall time is approximate.
+    void noteDrag(const DragReport& r) {
+        std::lock_guard<std::mutex> lock(mu_);
+        const bool candidate = r.releasePassed && r.waitCandidate;
+        const bool continued = candidate && r.continued && r.gapMs < 0 &&
+                               !r.anotherPress && r.observedMs >= 48;
+        if (candidate) ++counters_.steadyReleases;
+        if (r.wouldBridge()) ++counters_.predictedJoins;
+        if (continued) ++counters_.continuedNoPress;
+        if (!log_) return;
+        fprintf(log_, "# drag-v1 t_ms=%.3f device=%u wall_s=%lld hold_ms=%.3f passed=%d "
+                "before_ms=%.1f after_ms=%.1f straight=%.3f alignment=%.3f pace_ratio=%.3f "
+                "observed_ms=%.2f next_down_ms=%.3f blocked=%d other_press=%d "
+                "steady=%d continued=%d would_join_20ms=%d continued_no_press=%d\n",
+                r.releaseMs, static_cast<unsigned>(r.device), static_cast<long long>(time(nullptr)),
+                r.holdMs, r.releasePassed, r.beforeMs, r.afterMs, r.straightness, r.alignment, r.paceRatio,
+                r.observedMs, r.gapMs, r.nextBlocked, r.anotherPress, candidate, r.continued, r.wouldBridge(), continued);
     }
 
     // Store thread, a few times a second: end a test whose tail has run out,
@@ -329,6 +353,10 @@ public:
         j += "\"counters\":{";
         arr(j, "presses", counters_.presses, kButtons);
         arr(j, "bounces", counters_.bounces, kButtons);
+        arr(j, "longDrops", counters_.longDrops, kButtons);
+        num(j, "steadyReleases", static_cast<double>(counters_.steadyReleases));
+        num(j, "predictedJoins", static_cast<double>(counters_.predictedJoins));
+        num(j, "continuedNoPress", static_cast<double>(counters_.continuedNoPress));
         num(j, "bridged", static_cast<double>(counters_.bridged));
         num(j, "ticks", static_cast<double>(counters_.ticks));
         num(j, "reversalsDropped", static_cast<double>(counters_.reversalsDropped));
@@ -345,6 +373,8 @@ public:
         num(j, "rehooks", eng.rehooks.load());
         num(j, "lost", static_cast<double>(eng.lostRecords.load()));
         num(j, "sendFailures", eng.sendFailures.load());
+        num(j, "wheelQueueFull", static_cast<double>(eng.wheelQueueFull.load()));
+        num(j, "dragReportsLost", static_cast<double>(eng.dragReportsLost.load()));
         num(j, "slow", eng.slowCalls.load());
         num(j, "stalls", eng.stalls.load());
         num(j, "maxOwnUs", eng.maxOwnUs.load());
@@ -455,6 +485,8 @@ private:
                 }
                 // only what really was dropped: an event let through after a stall keeps its verdict
                 if (r.blocked && r.verdict == static_cast<uint8_t>(Verdict::BouncePress)) ++counters_.bounces[b];
+                if (!r.down && r.blocked && r.verdict == static_cast<uint8_t>(Verdict::BounceRelease)
+                        && r.gap >= kLongDropMs) ++counters_.longDrops[b];
                 if (r.blocked && r.verdict == static_cast<uint8_t>(Verdict::BridgedPress)) ++counters_.bridged;
             }
             // The clicks test goes by what the mouse itself sent, and by when.
@@ -476,7 +508,7 @@ private:
                     }
                     const bool dropped = r.blocked != 0;
                     settlePress(b, -1);                 // a press with no release seen in between: judged without its hold
-                    if (gap >= 0 && gap < kSuspectGapMs) {
+                    if (gap >= 0 && (gap < kSuspectGapMs || dropped)) {
                         suspectGap_[b] = gap;           // judged when it is released
                         suspectDropped_[b] = dropped;
                     } else {
@@ -486,7 +518,10 @@ private:
                     run_.lastT = r.t;
                 } else {
                     const double hold = testDown_[b] >= 0 ? r.t - testDown_[b] : -1;
-                    settlePress(b, hold);
+                    // A bridged press preserves the drag. A dropped re-press
+                    // can hide a long hold. Don't report both as fixes.
+                    const bool cut = r.blocked && r.verdict == static_cast<uint8_t>(Verdict::BounceRelease);
+                    settlePress(b, hold, cut);
                     testHold_[b] = hold;
                     testUpSys_[b] = r.sys;
                     testUpSysOk_[b] = true;
@@ -602,10 +637,14 @@ private:
 
     // A press that came soon after a release waits for its own release before
     // it is counted, because how long it lasted is part of the verdict.
-    void settlePress(int b, double hold) {
+    void settlePress(int b, double hold, bool cut = false) {
         if (suspectGap_[b] < 0) return;
         const double gap = suspectGap_[b];
         suspectGap_[b] = -1;
+        if (cut && suspectDropped_[b] && hold >= kLongDropMs) {
+            ++run_.longDrops;
+            return;
+        }
         countPress(b, gap, buggedPair(gap, testHold_[b], hold), suspectDropped_[b]);
     }
 
@@ -614,10 +653,10 @@ private:
         run_.active = false;
         testTick_ = -1;
         if (log_) {
-            fprintf(log_, "# test %s end t_ms=%.3f good=%d wrong=%d caught=%d eaten=%d\n", testName(run_.id), now, run_.good,
-                    run_.wrong, run_.caught, run_.eaten);
+            fprintf(log_, "# test %s end t_ms=%.3f good=%d wrong=%d caught=%d eaten=%d longDrops=%d\n", testName(run_.id), now, run_.good,
+                    run_.wrong, run_.caught, run_.eaten, run_.longDrops);
         }
-        if (run_.good == 0 && run_.wrong == 0 && run_.eaten == 0) return;   // started and stopped with nothing in it: not a run
+        if (run_.good == 0 && run_.wrong == 0 && run_.eaten == 0 && run_.longDrops == 0) return;
         char stamp[32];
         const time_t wall = time(nullptr);
         tm local{};
@@ -812,6 +851,7 @@ private:
         t->fast = static_cast<int>(numberOf(line, "fast"));
         t->fastest = valueOf(line, "fastest") ? static_cast<float>(numberOf(line, "fastest")) : -1;
         t->caught = static_cast<int>(numberOf(line, "caught"));
+        t->longDrops = static_cast<int>(numberOf(line, "longDrops"));
         t->eaten = static_cast<int>(numberOf(line, "eaten"));
         t->startedT = 0;
         t->lastT = numberOf(line, "seconds") * 1000.0;
@@ -821,7 +861,7 @@ private:
         eachOf(line, "wrongBy", [&](double d) { if (i < kButtons) t->wrongBy[i++] = static_cast<int>(d); });
         eachOf(line, "wrongGaps", [&](double d) { if (t->wrongGaps.size() < 500) t->wrongGaps.push_back(static_cast<float>(d)); });
         for (char c : textOf(line, "finishedAt")) if (plain(c) && t->finishedAt.size() < 32) t->finishedAt += c;
-        return t->good >= 0 && t->wrong >= 0 && t->caught >= 0 && t->eaten >= 0 && t->target >= 0;
+        return t->good >= 0 && t->wrong >= 0 && t->caught >= 0 && t->eaten >= 0 && t->longDrops >= 0 && t->target >= 0;
     }
 
     // ---- json -------------------------------------------------------------
@@ -869,7 +909,7 @@ private:
         j += testName(t.id);
         j += "\",";
         num(j, "v", t.version);
-        boolean(j, "old", t.version != kRunsVersion);
+        boolean(j, "old", t.version != kRunsVersion && !(t.version == 5 && t.id != kTestClicks));
         boolean(j, "active", t.active);
         boolean(j, "guarded", t.guarded);
         num(j, "target", t.target);
@@ -878,6 +918,7 @@ private:
         num(j, "fast", t.fast);
         num(j, "fastest", t.fastest, 1);
         num(j, "caught", t.caught);
+        num(j, "longDrops", t.longDrops);
         num(j, "eaten", t.eaten);
         num(j, "seconds", ((t.active ? now : t.lastT) - t.startedT) / 1000.0, 1);
         arr(j, "goodBy", t.goodBy, kButtons);

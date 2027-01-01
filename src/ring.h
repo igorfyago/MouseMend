@@ -34,4 +34,30 @@ private:
     std::atomic<uint32_t> tail_{0};
 };
 
+// Settings are snapshots, not events. The producer owns one slot, the
+// consumer owns another, and an atomic exchange passes the third between
+// them. Bursts coalesce without losing the newest settings or locking the
+// hook thread. Exactly one consumer. Serialize multiple writers externally.
+template <typename T>
+class Latest {
+public:
+    void publish(const T& value) {
+        slots_[writer_] = value;
+        writer_ = middle_.exchange(writer_ | dirty, std::memory_order_acq_rel) & ~dirty;
+    }
+
+    bool take(T* value) {
+        if (!(middle_.load(std::memory_order_acquire) & dirty)) return false;
+        reader_ = middle_.exchange(reader_, std::memory_order_acq_rel) & ~dirty;
+        *value = slots_[reader_];
+        return true;
+    }
+
+private:
+    static constexpr uint32_t dirty = 4;
+    T slots_[3]{};
+    uint32_t writer_ = 0, reader_ = 1;
+    std::atomic<uint32_t> middle_{2};
+};
+
 }  // namespace fbw
