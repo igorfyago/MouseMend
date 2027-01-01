@@ -341,6 +341,41 @@ static void directChecks() {
             }
             check(joined == (window==20 ? 3 : 7), "only intervals under the window join");
         }
+        // A 3 s selection can have several interruptions. Only the first
+        // segment must reach 120 ms. Each segment needs fresh motion.
+        for (int pause : {0, 1}) {
+            Filter chain;
+            DragProbe probe;
+            chain.configure(cfg);
+            chain.button(Left,true,0,{},1);
+            probe.press(0,false);
+            double now = 0;
+            int joins = 0;
+            for (double duration : {840., 1600., 87., 370., 62.}) {
+                now += duration;
+                const bool stop = pause && duration == 87;
+                for(int i=0; i<10; ++i)
+                    probe.motion(now-(stop ? 60 : 38)+4*i,4,3);
+                const auto up = chain.button(Left,false,now,{},1,probe.movingDrag(now));
+                if (stop) {
+                    check(!up.block && !chain.busy(), "pausing mid-chain ends protection");
+                    break;
+                }
+                check(up.adaptive && up.block, "moving segment keeps the logical drag");
+                probe.release(now,1,false,true);
+                now += 11;
+                const auto next = chain.button(Left,true,now,{},1);
+                check(next.adaptive && next.block, "short interruptions bridge independently");
+                probe.press(now,true);
+                DragReport report;
+                probe.finish(now+40,&report);
+                ++joins;
+            }
+            check(joins == (pause?2:5), "only the uninterrupted path joins five times");
+            if (!pause) check(!chain.button(Left,false,now+80,{},1,false).block, "stopped after repeated joins");
+            chain.button(Left,true,now+500,{},1);
+            check(!chain.button(Left,false,now+570,{},1,true).block, "new short click inherits no drag state");
+        }
         Filter f; DragProbe p;
         f.configure(cfg);
         release(f,p,Left,1,400,true,false,false);

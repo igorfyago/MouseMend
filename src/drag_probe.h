@@ -65,7 +65,9 @@ public:
     // Circular sweeps can finish near their starting point. Use a short
     // window to detect ongoing travel, not the direction of the whole path.
     bool movingDrag(double now) const {
-        if (down_ < 0 || suppressed_ || now - down_ < 120) return false;
+        // The filter owns the duration of the logical press across joins.
+        // Always demand new motion from this physical press.
+        if (down_ < 0 || suppressed_ || now < down_) return false;
         const Motion recent = prior(now);
         return recent.span() >= 12 && recent.length() >= 8 &&
                recent.length() >= .65 * recent.travel && recent.last <= now + 1 &&

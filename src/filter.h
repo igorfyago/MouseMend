@@ -294,6 +294,9 @@ public:
             }
             s.lastDown = t;
             s.lastDevice = exactDevice;
+            // Only a verified UnDrag join can continue an already qualified
+            // hold. A normal press, bounce, or fixed delay starts fresh.
+            s.resumedDrag = o.adaptive;
             s.hasDown = true;
             return o;
         }
@@ -316,7 +319,8 @@ public:
         } else {
             double hold = holdFor(b, s, t);
             if (movingDrag && b == Left && exactDevice && exactDevice == s.lastDevice &&
-                t - s.lastDown >= 120 && cfg_.unDragMs > hold && cfg_.unDragMs <= 48) {
+                (s.resumedDrag || t - s.lastDown >= 120) &&
+                cfg_.unDragMs > hold && cfg_.unDragMs <= 48) {
                 hold = cfg_.unDragMs;
                 o.adaptive = true;
             }
@@ -679,6 +683,7 @@ private:
         bool   swallow = false;     // the current physical press is hidden from them
         bool   pendingUp = false;   // a release is being held back
         uint8_t lastDevice = 0, dragDevice = 0;
+        bool resumedDrag = false;
         double upDeadline = 0;
         bool   hasUp = false, hasDown = false;
         double lastUp = 0, lastDown = 0;
