@@ -67,6 +67,7 @@ int main() {
         gap.gapMs = -1;
         s.noteDrag(gap);
         gap.observedMs = 12;  // cut short, no verdict on a missing re-press
+        gap.likelyDrag = gap.diagonal = gap.pressSuppressed = true;
         s.noteDrag(gap);
         auto snapshot = [&]() {return s.stateJson(0, AppConfig{}, *engine, 500, AppInfo{});};
         const auto report = snapshot();
@@ -74,6 +75,9 @@ int main() {
         check(report.find("\"steadyReleases\":3") != std::string::npos, "three steady releases");
         check(report.find("\"predictedJoins\":1") != std::string::npos, "one simulated join");
         check(report.find("\"continuedNoPress\":1") != std::string::npos, "only count full windows");
+        check(report.find("\"likelyDrags\":1") != std::string::npos &&
+              report.find("\"diagonalDrags\":1") != std::string::npos &&
+              report.find("\"suppressedDrags\":1") != std::string::npos, "report hidden box selection separately");
         s.resetStats();
         check(snapshot().find("\"predictedJoins\":0") != std::string::npos, "clear also resets shadow counts");
     }

@@ -290,6 +290,28 @@ static Stamp at(uint32_t ms) {
 }
 
 static void directChecks() {
+    {
+        auto trace = [](double duration, double dx, double dy, bool reverse, bool suppressed) {
+            DragProbe probe;
+            probe.press(0, suppressed, suppressed);
+            for (int i = 0; i < 10; ++i) {
+                double sign = reverse && i >= 5 ? -1 : 1;
+                probe.motion(2 + 4*i, sign*dx, sign*dy);
+            }
+            probe.release(duration, 1, !suppressed);
+            DragReport r;
+            check(probe.finish(duration + 49, &r), "full hold observation");
+            return r;
+        };
+        auto box = trace(105, -3, 4, false, false);
+        check(box.likelyDrag && box.diagonal && !box.waitCandidate,
+              "diagonal box selection still recognized after a pause");
+        auto line = trace(420, 4, 0, false, true);
+        check(line.likelyDrag && !line.diagonal && line.pressSuppressed, "hidden straight drag");
+        check(!trace(45, 4, 4, false, false).likelyDrag, "short tap");
+        check(!trace(500, 3, 3, true, false).likelyDrag, "back and forth");
+        check(!trace(500, .1, .2, false, false).likelyDrag, "long stationary click with jitter");
+    }
     // Shadow measurements never introduce a button or a delay.
     {
         const auto trial = [](double base, double gap, double dx, bool reverse, bool other, bool passed) {

@@ -20,6 +20,9 @@ struct DragReport {
     bool anotherPress = false;
     bool waitCandidate = false;        // uses pre-release evidence only
     bool continued = false;            // retrospective evidence, not available at release
+    bool likelyDrag = false;           // whole press, even if motion stopped before release
+    bool diagonal = false;
+    bool pressSuppressed = false;      // C1 dropped the down, not a C2 bridge
     bool wouldBridge() const {
         return waitCandidate && releasePassed && !anotherPress && gapMs >= 0 && gapMs < 20;
     }
@@ -40,8 +43,9 @@ class DragProbe {
     // Eight 6 ms buckets. The oldest partial bucket is discarded on wrap.
     struct Bin { double from = -1; Motion motion; };
     Bin bins_[8]{};
-    Motion before_, after_;
+    Motion before_, after_, hold_;
     double down_ = -1;
+    bool suppressed_ = false;
     bool pending_ = false;
     DragReport report_{};
     static constexpr double window = 48;
@@ -64,6 +68,7 @@ public:
         if ((dx == 0 && dy == 0) || (down_ < 0 && !pending_)) return;
         const double length = std::sqrt(dx*dx + dy*dy);
         if (down_ >= 0) {
+            hold_.add(now, dx, dy, length);
             const auto tick = static_cast<uint64_t>(now / 6);
             Bin& bin = bins_[tick % 8];
             if (bin.from != static_cast<double>(tick)) {
@@ -80,12 +85,14 @@ public:
     }
     // A caller first completes any expired observation, and completes the
     // previous one early on another release. A re-press can overlap it.
-    void press(double now, bool blocked) {
+    void press(double now, bool blocked, bool suppressed = false) {
         if (pending_ && now >= report_.releaseMs && now < due() && report_.gapMs < 0) {
             report_.gapMs = now - report_.releaseMs;
             report_.nextBlocked = blocked;
         }
         down_ = now;
+        suppressed_ = suppressed;
+        hold_ = Motion{};
         for (Bin& b : bins_) b = Bin{};
     }
     void release(double now, uint8_t device, bool passed) {
@@ -96,6 +103,17 @@ public:
         report_.device = device;
         report_.releaseMs = now;
         report_.holdMs = now - down_;
+        // A box selection can end with a pause. Use the whole press here,
+        // independently of whether there was motion across the release.
+        // Deltas are raw relative units, not screen pixels. Export no path.
+        const double x = std::abs(hold_.x), y = std::abs(hold_.y);
+        const double distance = hold_.length();
+        const bool twoAxes = x > 0 && y > 0 && x >= .25*y && y >= .25*x;
+        report_.likelyDrag = report_.holdMs >= (twoAxes ? 90 : 120) &&
+            hold_.span() >= 24 && distance >= 24 && distance >= .55 * hold_.travel;
+        report_.diagonal = report_.likelyDrag && twoAxes;
+        report_.pressSuppressed = suppressed_;
+        hold_ = Motion{};
         report_.releasePassed = passed;
         report_.beforeMs = before_.span();
         if (before_.travel > 0) report_.straightness = before_.length() / before_.travel;

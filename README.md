@@ -33,6 +33,8 @@ Optional. Click the MouseMend icon by the clock to open it (it may be behind the
 
 ### Drag diagnostics
 
+The whole-press estimate looks for sustained directional motion. A diagonal sweep qualifies a little sooner than a straight one. Pausing before releasing still counts. The log distinguishes `likely_drag`, `diagonal` and `down_suppressed` so a hidden drag can be investigated separately from a broken hold. These estimates do not change input or identify what you selected.
+
 The Rules tab counts left releases during steady motion. MouseMend observes relative mouse travel in short windows before and after the release. The detector never sends or delays input. A browser hold test measures what reached the page, while these diagnostics describe the input observed by the guard.
 
 The daily CSV keeps the original event rows. Each `# drag-v1` comment is keyed by device and release time in milliseconds. Use `steady` for pre-release evidence, `continued` for similar direction and pace afterwards, and `next_down_ms` for the next press of that same button within 48 ms. A negative gap means no such press was observed in the available window. A steady release with a re-press inside 20 ms is a possible join. A release followed by continued movement without a re-press is inconclusive. The counts estimate what a delay could cover. They cannot establish intent or whether a game accepted the drag.

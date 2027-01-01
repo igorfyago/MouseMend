@@ -335,6 +335,9 @@
         <label class="field"><span>Short press window, ms</span><input type="number" min="0" max="30" step="1" data-key="blipMs"></label>
         <h2 class="section-gap">Drag diagnostics</h2>
         <p class="info">Observation only. These estimates never hold the button down. A continued motion can also be intentional.</p>
+        <div class="stat"><span>Likely drags</span><b id="c-drags">—</b></div>
+        <div class="stat"><span>Diagonal drags</span><b id="c-diagonal">—</b></div>
+        <div class="stat"><span>Likely drags with a suppressed press</span><b id="c-suppressed">—</b></div>
         <div class="stat"><span>Releases during steady motion</span><b id="c-steady">—</b></div>
         <div class="stat"><span>Likely joins with a 20 ms delay</span><b id="c-joins">—</b></div>
         <div class="stat"><span>Motion continued without a re-press</span><b id="c-no-press">—</b></div>
@@ -588,6 +591,10 @@
     $('c-long').textContent = c.longDrops ? c.longDrops[0] + ' / ' + c.longDrops[1] : '—';
     $('c-wheel-full').textContent = (state.hook||{}).wheelQueueFull || 0;
     text('c-steady',fmt(c.steadyReleases));
+    text('c-drags',fmt(c.likelyDrags));
+    text('c-diagonal',fmt(c.diagonalDrags));
+    text('c-suppressed',fmt(c.suppressedDrags));
+    $('c-suppressed').classList.toggle('bad',c.suppressedDrags>0);
     text('c-joins',fmt(c.predictedJoins));
     text('c-no-press',fmt(c.continuedNoPress));
     text('c-drag-lost',fmt((state.hook||{}).dragReportsLost));

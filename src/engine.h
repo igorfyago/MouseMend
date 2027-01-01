@@ -223,7 +223,8 @@ private:
         if (!exact) return;
         auto& probe = probes_[r.device - 1];
         if (r.t >= probe.due() || !r.down) finishDrag(probe, r.t);
-        if (r.down) probe.press(r.t, r.blocked != 0);
+        if (r.down) probe.press(r.t, r.blocked != 0,
+            r.blocked && r.verdict == static_cast<uint8_t>(Verdict::BouncePress));
         else {
             probe.release(r.t, r.device, r.blocked == 0);
             if (probe.due() < dragDue_) dragDue_ = probe.due();

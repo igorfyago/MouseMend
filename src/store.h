@@ -102,6 +102,7 @@ struct Counters {
     uint64_t bounces[kButtons] = {};
     uint64_t longDrops[kButtons] = {};
     uint64_t steadyReleases = 0, predictedJoins = 0, continuedNoPress = 0;
+    uint64_t likelyDrags = 0, diagonalDrags = 0, suppressedDrags = 0;
     uint64_t bridged = 0;
     uint64_t ticks = 0;
     uint64_t reversalsDropped = 0;
@@ -171,14 +172,21 @@ public:
         if (candidate) ++counters_.steadyReleases;
         if (r.wouldBridge()) ++counters_.predictedJoins;
         if (continued) ++counters_.continuedNoPress;
+        if (r.likelyDrag) {
+            ++counters_.likelyDrags;
+            if (r.diagonal) ++counters_.diagonalDrags;
+            if (r.pressSuppressed) ++counters_.suppressedDrags;
+        }
         if (!log_) return;
         fprintf(log_, "# drag-v1 t_ms=%.3f device=%u wall_s=%lld hold_ms=%.3f passed=%d "
                 "before_ms=%.1f after_ms=%.1f straight=%.3f alignment=%.3f pace_ratio=%.3f "
                 "observed_ms=%.2f next_down_ms=%.3f blocked=%d other_press=%d "
-                "steady=%d continued=%d would_join_20ms=%d continued_no_press=%d\n",
+                "steady=%d continued=%d would_join_20ms=%d continued_no_press=%d "
+                "likely_drag=%d diagonal=%d down_suppressed=%d\n",
                 r.releaseMs, static_cast<unsigned>(r.device), static_cast<long long>(time(nullptr)),
                 r.holdMs, r.releasePassed, r.beforeMs, r.afterMs, r.straightness, r.alignment, r.paceRatio,
-                r.observedMs, r.gapMs, r.nextBlocked, r.anotherPress, candidate, r.continued, r.wouldBridge(), continued);
+                r.observedMs, r.gapMs, r.nextBlocked, r.anotherPress, candidate, r.continued, r.wouldBridge(), continued,
+                r.likelyDrag, r.diagonal, r.pressSuppressed);
     }
 
     // Store thread, a few times a second: end a test whose tail has run out,
@@ -355,6 +363,9 @@ public:
         arr(j, "bounces", counters_.bounces, kButtons);
         arr(j, "longDrops", counters_.longDrops, kButtons);
         num(j, "steadyReleases", static_cast<double>(counters_.steadyReleases));
+        num(j, "likelyDrags", static_cast<double>(counters_.likelyDrags));
+        num(j, "diagonalDrags", static_cast<double>(counters_.diagonalDrags));
+        num(j, "suppressedDrags", static_cast<double>(counters_.suppressedDrags));
         num(j, "predictedJoins", static_cast<double>(counters_.predictedJoins));
         num(j, "continuedNoPress", static_cast<double>(counters_.continuedNoPress));
         num(j, "bridged", static_cast<double>(counters_.bridged));
