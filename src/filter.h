@@ -254,9 +254,19 @@ public:
     void configure(const Config& c) { cfg_ = c; }
     const Config& config() const { return cfg_; }
 
+    bool pendingDrag(int b) const {
+        return b == Left && btn_[Left].pendingUp && btn_[Left].dragDevice;
+    }
+
     bool otherDragDevice(int b, uint8_t exactDevice) const {
-        return b == Left && btn_[Left].pendingUp && btn_[Left].dragDevice &&
-               btn_[Left].dragDevice != exactDevice;
+        return pendingDrag(b) && btn_[Left].dragDevice != exactDevice;
+    }
+
+    // Two callbacks can reach the thread together after a stall. A coarse
+    // stamp can disprove a short pause, never authorize one.
+    bool lateDragPress(int b, Stamp sys) const {
+        return pendingDrag(b) && coarseGapAtLeast(btn_[Left].lastUpSys, sys,
+                                                   cfg_.unDragMs + kCoarseStepMs);
     }
 
     Outcome button(int b, bool down, double t, Stamp sys = Stamp{},
@@ -302,9 +312,13 @@ public:
         }
 
         if (s.hasDown) o.gapMs = t - s.lastDown;
-        s.lastUp = t;               // always, also for a release that is dropped or held
-        s.lastUpSys = sys;
-        s.hasUp = true;
+        // A duplicate up cannot move the original adaptive deadline or
+        // replace its system stamp for the next press's timing check.
+        if (!pendingDrag(b)) {
+            s.lastUp = t;               // always, also for a release that is dropped or held
+            s.lastUpSys = sys;
+            s.hasUp = true;
+        }
         if (s.swallow) {
             s.swallow = false;
             o.block = true;
@@ -604,8 +618,11 @@ public:
     // A release of this button is being held: hand it over for sending now.
     // For when something else is about to press that button, so the release
     // still comes first. Returns false when nothing was held.
-    bool takeRelease(int b) {
+    bool takeRelease(int b, bool unidentified = false) {
         if (b < 0 || b >= kButtons || !btn_[b].pendingUp) return false;
+        // A forced adaptive handoff to an unverified input cannot borrow
+        // the previous device's release for C1. Leave ordinary C1 alone.
+        if (unidentified && btn_[b].dragDevice) btn_[b].hasUp = false;
         btn_[b].pendingUp = false;
         btn_[b].appDown = false;
         return true;

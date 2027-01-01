@@ -305,8 +305,8 @@ private:
     // Something that is not judged is about to press a button whose release
     // we are still holding (another mouse, another program). Send that release
     // first, so applications never see the new press before it.
-    void releaseBefore(int button) {
-        if (!filter_.takeRelease(button)) return;
+    void releaseBefore(int button, bool unidentified = false) {
+        if (!filter_.takeRelease(button, unidentified)) return;
         Rec r;
         r.t = nowMs();
         r.kind = kSettled;
@@ -337,11 +337,11 @@ private:
         });
     }
 
-    void runTicks() {
+    void runTicks(double through = -1) {
         Settled settled = Settled::None;
         Emit e;
         bool hasEmit = false;
-        while (filter_.tick(nowMs(), &settled, &e, &hasEmit)) {
+        while (filter_.tick(through < 0 ? nowMs() : through, &settled, &e, &hasEmit)) {
             Rec r;
             r.t = nowMs();
             r.kind = kSettled;
@@ -704,16 +704,22 @@ private:
 
         // Settle whatever ran out of time before this event. A release whose
         // hold has expired is sent right here, before this event is let through.
-        e->runTicks();
         const uint8_t exact = !injected && r.deviceHow == kDevExact ? r.device : 0;
-        if (r.kind == kButton && down && e->filter_.otherDragDevice(button, exact))
-            e->releaseBefore(button);
-        const bool drag = r.kind == kButton && button == Left && !down &&
-            e->filter_.config().unDragMs > 0 && exact && exact <= kMaxDevices &&
-            e->probes_[exact - 1].movingDrag(r.t);
         Stamp sys;
         sys.known = true;
         sys.ms = m.time;
+        if (r.kind == kButton && down && e->filter_.pendingDrag(button)) {
+            // Use the same event time for settling and judging. Raw Input
+            // processing between them must not expire a timely re-press.
+            e->runTicks(r.t);
+            if (e->filter_.otherDragDevice(button, exact) || e->filter_.lateDragPress(button, sys))
+                e->releaseBefore(button, !exact);
+        } else {
+            e->runTicks();
+        }
+        const bool drag = r.kind == kButton && button == Left && !down &&
+            e->filter_.config().unDragMs > 0 && exact && exact <= kMaxDevices &&
+            e->probes_[exact - 1].movingDrag(r.t);
         const Outcome o = r.kind == kWheel ? e->filter_.wheel(delta, r.t, sys) :
             e->filter_.button(button, down, r.t, sys, exact, drag);
         r.adaptive = o.adaptive;

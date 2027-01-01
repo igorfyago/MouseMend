@@ -315,6 +315,46 @@ static void directChecks() {
             const bool wanted = which == 7;
             check(o.block == wanted && o.adaptive == wanted, "only an active opted-in left drag waits");
         }
+        // The engine settles a pending adaptive release through callback
+        // arrival, not a later processing time. A delayed timer does not
+        // grant a second wait or hide a real re-press at the boundary.
+        for (const int which : {0, 1, 2, 3, 4, 5, 6}) {
+            Filter boundary;
+            boundary.configure(cfg);
+            const Stamp origin{true, 0xFFFFFFF0u};
+            const double crossing = which == 0 ? 420.0 : 419.90;
+            const uint8_t exact = which == 1 ? 0 : which == 2 ? 2 : 1;
+            const Stamp arrived{true, origin.ms + (which == 3 ? 35u : which == 4 ? 36u :
+                                                  which == 5 ? 48u : 16u)};
+            boundary.button(Left,true,0,{},1);
+            boundary.button(Left,false,400,origin,1,true);
+            if (which == 5) boundary.button(Left,false,401,Stamp{true,16u},1,false);
+            check(boundary.pendingDrag(Left) && !boundary.pendingDrag(Right),
+                  "only the adaptive left release waits on this boundary");
+            Settled settled{}; Emit emit{}; bool has=false;
+            bool fired=boundary.tick(crossing,&settled,&emit,&has);
+            bool forced=false;
+            if (boundary.otherDragDevice(Left,exact) || boundary.lateDragPress(Left,arrived))
+                forced=boundary.takeRelease(Left,!exact);
+            auto result=boundary.button(Left,true,crossing,arrived,exact);
+            bool shouldJoin=which==3 || which>=6;
+            check((fired || forced) != shouldJoin && !(fired && forced),
+                  "expired, unknown, other and Windows-late presses release once");
+            check(result.adaptive==shouldJoin && result.block==shouldJoin,
+                  "first independent press after a drag passes");
+            check(!boundary.button(Left,false,600,{},exact).block &&
+                  !boundary.tick(800,&settled,&emit,&has) && !boundary.busy(),
+                  "no hidden up or late duplicate at drag handoff");
+        }
+        // Without an adaptive release, an inexact hardware identity cannot
+        // bypass the user's normal bounce rule.
+        Filter ordinary;
+        ordinary.configure(cfg);
+        ordinary.button(Left,true,0,{},1);
+        ordinary.button(Left,false,55,{},1);
+        check(!ordinary.pendingDrag(Left) && ordinary.button(Left,true,62,{},0).block,
+              "fallback after an ordinary click still uses C1");
+
         // Six representative gaps from circle tests. The conservative
         // setting must never join a re-press at or above its deadline.
         for (const int window : {20, 40}) {

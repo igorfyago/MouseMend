@@ -19,7 +19,7 @@ $mutants = @(
     @{ name = 'C1 ignores dropped releases for the gap'; find = '        s.lastUp = t;               // always'; put = '        if (!s.swallow) s.lastUp = t;   // always' },
     @{ name = 'C1 applies to the first press ever';   find = 'cfg_.clickGuard && s.hasUp && (t - s.lastUp)'; put = 'cfg_.clickGuard && (t - s.lastUp)' },
     @{ name = 'C1 ignores the on/off switch';         find = 'cfg_.clickGuard && s.hasUp && (t - s.lastUp)'; put = 's.hasUp && (t - s.lastUp)' },
-    @{ name = 'forgetHidden does nothing';            find = 'for (int b = 0; b < kButtons; ++b) btn_[b].swallow = false;'; put = 'for (int b = 0; b < 0; ++b) btn_[b].swallow = false;' },
+    @{ name = 'forgetHidden does nothing';            find = 'for (auto& b : btn_) b.swallow = false;'; put = 'return;' },
 
     # C2: hold bridge
     @{ name = 'C2 doubles the hold';                  find = 's.upDeadline = t + hold;';            put = 's.upDeadline = t + hold * 2;' },
